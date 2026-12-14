@@ -49,6 +49,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Toshiba TCxWave 6140-E45 hardware tools, safe per-interface udev rules,
+    # and NixOS module (RAPL unlock, NCT6793D HWM/dual-backlight, ATmega168P
+    # control panel, 2x20 customer LCD + CGRAM, MSR, EEPROM VPD/WMI). Justified
+    # by all 4 kiosk hosts via modules/desktop/tcxwave-kiosk.nix.
+    toshiba-tcxwave-tools = {
+      url = "github:belikh/toshiba-tcxwave-tools";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # OpenDesign — local-first design product (daemon `od` + Next.js web
     # frontend). Uses only jupiter-vendored packaging now: upstream retired
     # its official Nix distribution on 2026-08-31 (nexu-io/open-design@49cc5105
@@ -67,6 +76,7 @@
       sops-nix,
       ha-linux-agent,
       suno-web,
+      toshiba-tcxwave-tools,
       ...
     }:
     let
@@ -88,6 +98,7 @@
                   impermanence.nixosModules.impermanence
                   disko.nixosModules.disko
                   ha-linux-agent.nixosModules.default
+                  toshiba-tcxwave-tools.nixosModules.default
                   # OpenDesign's NixOS module is vendored in-tree
                   # (modules/services/open-design-nixos.nix) and imported by the
                   # jupiter wrapper modules/services/open-design.nix, so only
@@ -504,6 +515,7 @@
       # as a flake input. Re-exported here so `nix build .#suno-web` still
       # works from this tree, and consumed by europa via sunoWebModule.
       packages.x86_64-linux.suno-web = suno-web.packages.x86_64-linux.suno-web;
+      packages.x86_64-linux.toshiba-tcxwave-tools = toshiba-tcxwave-tools.packages.x86_64-linux.default;
 
       # `nix flake check` builds every registered host closure — for a
       # single-host bootstrap that's cheap, and it's the whole point: prove

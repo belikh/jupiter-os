@@ -168,12 +168,9 @@ in
       RuntimeMaxUse = "64M";
     };
 
-    # Udev rules for integrated POS peripherals (MSR, customer display, etc.)
-    # to grant the kiosk session user access to them via the video group.
-    services.udev.extraRules = ''
-      # Toshiba TCxWave IO Control (customer display, MSR, keylock)
-      SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0f66", ATTRS{idProduct}=="4500", MODE="0660", GROUP="video"
-      SUBSYSTEM=="usb", ATTRS{idVendor}=="0f66", ATTRS{idProduct}=="4500", MODE="0660", GROUP="video"
-    '';
+    # 0f66:4500 udev rules live in toshiba-tcxwave-tools (services.tcxwave,
+    # enabled in modules/desktop/tcxwave-kiosk.nix) so Interface 01 (MSR) and
+    # Interface 02 (2x20 LCD) get /dev/tcxwave-{msr,lcd} symlinks while
+    # Interface 03 (firmware upgrade, Usage 0xA000) stays locked to 0600 root:root.
   };
 }

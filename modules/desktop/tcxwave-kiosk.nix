@@ -146,6 +146,23 @@ in
     # too, which is the point of the profile.
     jupiter.tcxWavePowerTuning.enable = true;
 
+    # Toshiba TCxWave 6140-E45 hardware tools (tcxwave-ctl, tcxwave-display),
+    # per-interface 0f66:4500 udev rules (If 1/2 accessible, If 3 firmware
+    # upgrade locked to 0600 root:root), kernel modules (nct6775, i2c-i801,
+    # i2c-dev, msr), and boot-time RAPL unlock (lifts BIOS Setup+0xE2E 8 W /
+    # 12 W cap to stock 15 W / 25 W i5-6300U TDP).
+    services.tcxwave = {
+      enable = true;
+      raplUnlock = {
+        enable = true;
+        pl1Watts = 15;
+        pl2Watts = 25;
+      };
+    };
+
+    # 99-toshiba-tcxwave.rules assigns If 1 (MSR) and If 2 (2x20 LCD) to plugdev.
+    users.groups.plugdev = { };
+
     # Touch-wake: power the panel off after idleTimeout and wake it on touch.
     # Exposes tcxwave-screen-power.service, which ha-agent surfaces as the
     # "screen-power" HA switch below.
