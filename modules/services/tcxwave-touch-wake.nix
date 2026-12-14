@@ -221,10 +221,10 @@ in
         # brought touch events back immediately. brightness=0 alone gives
         # the correct dark appearance without that side effect.
         ExecStart = "${pkgs.writeShellScript "tcxwave-screen-on" ''
-          # io's runtime dir resolved at RUNTIME, never a hardcoded UID —
-          # /run/user/1001 silently stopped matching the day io's uid was
-          # re-allocated. Same pattern mkLauncher uses.
-          export XDG_RUNTIME_DIR="/run/user/$(id -u io)"
+          # kiosk's runtime dir resolved at RUNTIME, never a hardcoded UID —
+          # Cage runs as services.cage.user = "kiosk", so wlr-randr must target
+          # kiosk's Wayland socket even if UIDs are re-allocated.
+          export XDG_RUNTIME_DIR="/run/user/$(id -u kiosk)"
           export WAYLAND_DISPLAY=wayland-0
           ${pkgs.wlr-randr}/bin/wlr-randr --output eDP-1 --on
           for bl in /sys/class/backlight/*; do
@@ -233,7 +233,7 @@ in
           done
         ''}";
         ExecStop = "${pkgs.writeShellScript "tcxwave-screen-off" ''
-          export XDG_RUNTIME_DIR="/run/user/$(id -u io)"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u kiosk)"
           export WAYLAND_DISPLAY=wayland-0
           ${pkgs.wlr-randr}/bin/wlr-randr --output eDP-1 --off
           for bl in /sys/class/backlight/*; do
