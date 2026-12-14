@@ -1,0 +1,183 @@
+// Jupiter OS Plymouth Theme: Flowing Ribbon (jupiter-ribbon)
+// Generated from jupiter-ds tokens v2.6.0
+// Copyright (c) 2026 Jupiter Belic
+
+Window.SetBackgroundTopColor(0.0549, 0.0627, 0.0863);
+Window.SetBackgroundBottomColor(0.0549, 0.0627, 0.0863);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+
+// Preload animation frames so nothing hits disk once initrd pivots
+frame_count = 60;
+for (i = 0; i < frame_count; i++) {
+    if (i < 10)
+        fname = "frame-0" + i + ".png";
+    else
+        fname = "frame-" + i + ".png";
+    frames[i] = Image(fname);
+}
+
+anim_sprite = Sprite(frames[0]);
+anim_w = frames[0].GetWidth();
+anim_h = frames[0].GetHeight();
+anim_x = screen_x + (screen_w - anim_w) / 2;
+anim_y = screen_y + (screen_h - anim_h) / 2 - 14;
+anim_sprite.SetPosition(anim_x, anim_y, 10);
+
+// Hairline boot progress bar below animation
+track_img = Image("dialog/progress-track.png");
+fill_img = Image("dialog/progress-fill.png");
+track_w = track_img.GetWidth();
+track_h = track_img.GetHeight();
+bar_x = screen_x + (screen_w - track_w) / 2;
+bar_y = anim_y + anim_h + 22;
+
+track_sprite = Sprite(track_img);
+track_sprite.SetPosition(bar_x, bar_y, 10);
+
+fill_sprite = Sprite();
+fill_sprite.SetPosition(bar_x, bar_y, 11);
+
+// Status message line
+message_sprite = Sprite();
+message_sprite.SetZ(20);
+
+status = "normal";
+tick = 0;
+frame_idx = 0;
+
+fun refresh_callback() {
+    tick++;
+    // Plymouth refreshes at ~50Hz; step every 2 ticks (~25fps) for smooth motion
+    if (status == "normal" && (tick % 2 == 0)) {
+        frame_idx = (frame_idx + 1) % frame_count;
+        anim_sprite.SetImage(frames[frame_idx]);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun boot_progress_callback(duration, progress) {
+    if (progress < 0.02)
+        progress = 0.02;
+    if (progress > 1.0)
+        progress = 1.0;
+    scaled_w = Math.Int(track_w * progress);
+    if (scaled_w < 2)
+        scaled_w = 2;
+    fill_sprite.SetImage(fill_img.Scale(scaled_w, track_h));
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+// ---------------------------------------------------------------------------
+// Password / LUKS prompt dialog (preloaded before initrd unmount)
+// ---------------------------------------------------------------------------
+fun dialog_setup() {
+    local.box;
+    local.lock;
+    local.entry;
+    local.prompt_sprite;
+
+    box.image = Image("dialog/box.png");
+    lock.image = Image("dialog/lock.png");
+    entry.image = Image("dialog/entry.png");
+
+    box.sprite = Sprite(box.image);
+    box.x = screen_x + (screen_w - box.image.GetWidth()) / 2;
+    box.y = anim_y + anim_h + 16;
+    box.z = 100;
+    box.sprite.SetPosition(box.x, box.y, box.z);
+
+    lock.sprite = Sprite(lock.image);
+    lock.x = box.x + 18;
+    lock.y = box.y + (box.image.GetHeight() - lock.image.GetHeight()) / 2;
+    lock.sprite.SetPosition(lock.x, lock.y, box.z + 1);
+
+    entry.sprite = Sprite(entry.image);
+    entry.x = lock.x + lock.image.GetWidth() + 12;
+    entry.y = box.y + (box.image.GetHeight() - entry.image.GetHeight()) / 2;
+    entry.sprite.SetPosition(entry.x, entry.y, box.z + 1);
+
+    prompt_sprite = Sprite();
+    prompt_sprite.SetPosition(box.x, box.y - 26, box.z + 1);
+
+    global.dialog.box = box;
+    global.dialog.lock = lock;
+    global.dialog.entry = entry;
+    global.dialog.bullet_image = Image("dialog/bullet.png");
+    global.dialog.prompt_sprite = prompt_sprite;
+    dialog_opacity(0);
+}
+
+fun dialog_opacity(opacity) {
+    dialog.box.sprite.SetOpacity(opacity);
+    dialog.lock.sprite.SetOpacity(opacity);
+    dialog.entry.sprite.SetOpacity(opacity);
+    dialog.prompt_sprite.SetOpacity(opacity);
+    for (i = 0; dialog.bullet[i]; i++) {
+        dialog.bullet[i].sprite.SetOpacity(opacity);
+    }
+}
+
+fun display_normal_callback() {
+    global.status = "normal";
+    if (global.dialog)
+        dialog_opacity(0);
+    track_sprite.SetOpacity(1);
+    fill_sprite.SetOpacity(1);
+}
+
+fun display_password_callback(prompt, bullets) {
+    global.status = "password";
+    track_sprite.SetOpacity(0);
+    fill_sprite.SetOpacity(0);
+    if (!global.dialog)
+        dialog_setup();
+    dialog_opacity(1);
+
+    prompt_img = Image.Text(prompt, 0.9020, 0.8941, 0.8745);
+    dialog.prompt_sprite.SetImage(prompt_img);
+    dialog.prompt_sprite.SetPosition(
+        screen_x + (screen_w - prompt_img.GetWidth()) / 2,
+        dialog.box.y - 28,
+        dialog.box.z + 1
+    );
+
+    max_bullets = 18;
+    for (i = 0; dialog.bullet[i] || i < bullets; i++) {
+        if (!dialog.bullet[i]) {
+            dialog.bullet[i].sprite = Sprite(dialog.bullet_image);
+            dialog.bullet[i].x = dialog.entry.x + 12 + i * (dialog.bullet_image.GetWidth() + 2);
+            dialog.bullet[i].y = dialog.entry.y + (dialog.entry.image.GetHeight() - dialog.bullet_image.GetHeight()) / 2;
+            dialog.bullet[i].sprite.SetPosition(dialog.bullet[i].x, dialog.bullet[i].y, dialog.entry.z + 2);
+        }
+        if (i < bullets && i < max_bullets)
+            dialog.bullet[i].sprite.SetOpacity(1);
+        else
+            dialog.bullet[i].sprite.SetOpacity(0);
+    }
+}
+
+fun display_message_callback(text) {
+    msg_img = Image.Text(text, 0.6039, 0.6235, 0.6706);
+    message_sprite.SetImage(msg_img);
+    message_sprite.SetPosition(
+        screen_x + (screen_w - msg_img.GetWidth()) / 2,
+        bar_y + 22,
+        20
+    );
+}
+
+fun quit_callback() {
+    anim_sprite.SetOpacity(0);
+    track_sprite.SetOpacity(0);
+    fill_sprite.SetOpacity(0);
+}
+
+dialog_setup();
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetMessageFunction(display_message_callback);
+Plymouth.SetQuitFunction(quit_callback);

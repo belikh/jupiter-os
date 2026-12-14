@@ -23,6 +23,7 @@
     ./core/claude-code.nix
     ./core/lix.nix
     ./boot/fallout-splash.nix
+    ./boot/jupiter-splash.nix
     ./core/build-tuning.nix
     ./core/build-machines.nix
     ./core/harmonia-substituter.nix
@@ -37,6 +38,7 @@
   # that never run interactive dev sessions can opt out per-host.
   jupiter.core.zed.enable = lib.mkDefault true;
   jupiter.core.branding.enable = true;
+  jupiter.boot.splash.enable = lib.mkDefault true;
 
   # The fleet model server (modules/services/llama-server.nix) runs on
   # callisto — the only host with enough RAM to host the Qwen3-Coder-30B-A3B
@@ -170,9 +172,10 @@
   # hash ("test") — this variant only ever runs as an ephemeral local QEMU VM,
   # never deployed.
   virtualisation.vmVariant = {
-    # The Fallout splash is pointless in the headless serial QEMU VM (no
-    # display to render to) and just bloats the initrd, so force it off for
+    # Plymouth boot splashes are pointless in the headless serial QEMU VM (no
+    # display to render to) and just bloat the initrd, so force them off for
     # `make test-<host>` / boot-smoke runs.
+    jupiter.boot.splash.enable = lib.mkForce false;
     jupiter.boot.falloutSplash.enable = lib.mkForce false;
     # Test the full UEFI bootloader path in the VM instead of direct kernel
     # boot — matches real hardware (disko's ESP is an EF00 UEFI System

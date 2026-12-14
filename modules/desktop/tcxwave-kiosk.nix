@@ -125,7 +125,7 @@ in
       url = cfg.dashboardUrl;
     };
 
-    jupiter.boot.falloutSplash.enable = true;
+    # Boot splash (jupiter-ribbon) is enabled fleet-wide via modules/common.nix.
 
     # Cool animations on the integrated customer-facing line display (the 2x20
     # VFD behind 0x0f66:0x4500). Enabled here once for all 4 identical units;
@@ -160,8 +160,16 @@ in
       };
     };
 
-    # 99-toshiba-tcxwave.rules assigns If 1 (MSR) and If 2 (2x20 LCD) to plugdev.
+    # 99-toshiba-tcxwave.rules assigns If 1 (MSR) and If 2 (2x20 LCD) to plugdev;
+    # tcxwave-power-tuning.nix assigns Intel i801_smbus (/dev/i2c-*) to i2c.
     users.groups.plugdev = { };
+    users.groups.i2c = { };
+
+    # Grant ha-linux-agent (User=io) access to /dev/tcxwave-{lcd,msr} and i801_smbus.
+    users.users.io.extraGroups = [
+      "plugdev"
+      "i2c"
+    ];
 
     # Touch-wake: power the panel off after idleTimeout and wake it on touch.
     # Exposes tcxwave-screen-power.service, which ha-agent surfaces as the
@@ -191,6 +199,7 @@ in
       # updates every second"). Applies to every sensor this agent exposes
       # fleet-wide (CPU/session/etc too), not just the screen.
       pollIntervalSecs = 1;
+      raplControl = true;
       launcherApps = [
         {
           id = "screen-power";

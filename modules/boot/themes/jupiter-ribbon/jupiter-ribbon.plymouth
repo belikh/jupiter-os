@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Jupiter OS — Flowing Ribbon
+Description=Minimal five-line harmonic wave ribbon with accent pulse and compact wordmark lockup.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/jupiter-ribbon
+ScriptFile=/usr/share/plymouth/themes/jupiter-ribbon/jupiter-ribbon.script
