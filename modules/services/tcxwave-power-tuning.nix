@@ -54,6 +54,11 @@ in
       "i915.enable_psr=1"
       "i915.fastboot=1"
       "nmi_watchdog=0" # one less periodic timer interrupt; no hardlockup detection needed on an appliance
+      # Allow the nct6775 kernel module (loaded by services.tcxwave) to bind to
+      # the NCT6793D Super-I/O despite ACPI opregion overlap, exposing fan2_input
+      # (CPU fan RPM), rail voltages, and pwm4 (2x20 customer LCD backlight) via
+      # standard sysfs hwmon without needing raw /dev/port I/O.
+      "acpi_enforce_resources=lax"
       "quiet"
     ];
 
@@ -172,5 +177,31 @@ in
     # enabled in modules/desktop/tcxwave-kiosk.nix) so Interface 01 (MSR) and
     # Interface 02 (2x20 LCD) get /dev/tcxwave-{msr,lcd} symlinks while
     # Interface 03 (firmware upgrade, Usage 0xA000) stays locked to 0600 root:root.
+    #
+    # Grant ha-linux-agent (User=io, groups video + i2c) access only to the safe
+    # TCxWave/RAPL actuator nodes:
+    # - NCT6793D hwmon pwm4 (2x20 customer LCD backlight, 0-255)
+    # - Intel RAPL package energy_uj (read) and PL1/PL2 limits (write)
+    # - Intel PCH i801_smbus /dev/i2c-* (ATmega168P front control panel at 0x20)
+    services.udev.extraRules = ''
+      SUBSYSTEM=="hwmon", ATTR{name}=="nct6793", ACTION=="add|change", TEST=="pwm4", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/pwm4", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys%p/pwm4"
+      SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", ACTION=="add|change", TEST=="energy_uj", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/energy_uj", RUN+="${pkgs.coreutils}/bin/chmod g+r /sys%p/energy_uj"
+      SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", ACTION=="add|change", TEST=="constraint_0_power_limit_uw", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/constraint_0_power_limit_uw", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys%p/constraint_0_power_limit_uw"
+      SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", ACTION=="add|change", TEST=="constraint_1_power_limit_uw", RUN+="${pkgs.coreutils}/bin/chgrp video /sys%p/constraint_1_power_limit_uw", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys%p/constraint_1_power_limit_uw"
+      SUBSYSTEM=="i2c-dev", ATTRS{name}=="SMBus I801 adapter*", MODE="0660", GROUP="i2c"
+    '';
+
+    # Re-trigger udev on switch so already-running kiosks pick up the hwmon,
+    # powercap, and i2c-dev permissions without waiting for a reboot.
+    systemd.services.tcxwave-ha-sysfs-retrigger = {
+      description = "Re-trigger udev events for TCxWave and RAPL ha-linux-agent nodes";
+      after = [ "systemd-udevd.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${config.systemd.package}/bin/udevadm trigger --subsystem-match=hwmon --subsystem-match=powercap --subsystem-match=i2c-dev --action=change";
+        RemainAfterExit = true;
+      };
+    };
   };
 }
