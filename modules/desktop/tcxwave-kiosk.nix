@@ -217,6 +217,8 @@ in
 
     boot.kernelModules = lib.mkIf cfg.wifi.enable [ "mt76x2u" ];
 
+    networking.networkmanager.enable = lib.mkIf cfg.wifi.enable true;
+
     # Declarative NetworkManager profile for wifi. The PSK is NOT inlined into
     # the profile (ensureProfiles are world-readable in the nix store); instead
     # the connection marks the secret agent-owned (psk-flags = 1) and
