@@ -62,11 +62,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794272909,
-        "narHash": "sha256-9QJr2+4Ckwys+3a/Hzo5bcMqUFmkfCp65ZG9s+Lftc4=",
+        "lastModified": 1797298501,
+        "narHash": "sha256-KedDQzbL/pphXM9i3IOL2+VgqxoCDwF1sa/sHFRWB4s=",
         "owner": "belikh",
         "repo": "ha-linux-agent",
-        "rev": "66d3a939002f55578f003828bc7bbdd0eb17e261",
+        "rev": "d6ed5bcb6cb4a2ed1cd0c14c10452e1e791eaeab",
         "type": "github"
       },
       "original": {
