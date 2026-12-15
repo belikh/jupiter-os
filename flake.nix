@@ -57,14 +57,6 @@
       url = "github:belikh/toshiba-tcxwave-tools";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    # OpenDesign — local-first design product (daemon `od` + Next.js web
-    # frontend). Uses only jupiter-vendored packaging now: upstream retired
-    # its official Nix distribution on 2026-08-31 (nexu-io/open-design@49cc5105
-    # removed flake.nix and nix/), so there is no flake to follow. The NixOS
-    # module is vendored at modules/services/open-design-*.nix and the
-    # daemon/web packages under pkgs/open-design-*; only the source pin
-    # (pkgs/open-design-src) moves upstream.
   };
 
   outputs =
@@ -99,12 +91,6 @@
                   disko.nixosModules.disko
                   ha-linux-agent.nixosModules.default
                   toshiba-tcxwave-tools.nixosModules.default
-                  # OpenDesign's NixOS module is vendored in-tree
-                  # (modules/services/open-design-nixos.nix) and imported by the
-                  # jupiter wrapper modules/services/open-design.nix, so only
-                  # hosts that opt in evaluate it. Upstream retired its own
-                  # Nix distribution on 2026-08-31 — there is no flake module
-                  # to import any more.
                 ];
               }
             )
@@ -161,13 +147,6 @@
                   # references the name, so only sops-nix is affected. Drop
                   # this the moment sops-nix moves to buildGoModule.
                   buildGo125Module = prev.buildGoModule;
-                  # The flake rev, fleet-wide (arcade remediation W4a):
-                  # modules/services/arcade-webapp.nix stamps it into the
-                  # webapp's version so a live binary identifies its tree
-                  # ("a static 0.1.0 cannot identify what is live" —
-                  # plan §6.F). An overlay attr is the one lexically
-                  # available place every host's pkgs can see it.
-                  jupiter-flake-rev = self.rev or "";
                 })
               ];
             }
@@ -299,34 +278,6 @@
         jupiter.services.sunoWeb.package = suno-web.packages.x86_64-linux.suno-web;
       };
 
-      # OpenDesign packages (vendored; upstream retired its Nix distribution
-      # on 2026-08-31). The source pin lives in pkgs/open-design-src, the
-      # better-sqlite3 13.0.3 patch + regenerated lockfile in
-      # pkgs/open-design-patched, and the daemon/web derivations beside it.
-      # Hand both packages to hosts that enable jupiter.services.openDesign.
-      openDesignPackagesModule =
-        { pkgs, ... }:
-        let
-          openDesignSrc = pkgs.callPackage ./pkgs/open-design-src { };
-          patchedSrc = pkgs.callPackage ./pkgs/open-design-patched {
-            inherit (openDesignSrc) src;
-          };
-        in
-        {
-          services.open-design.package = pkgs.callPackage ./pkgs/open-design-daemon {
-            inherit (openDesignSrc) version;
-            src = patchedSrc;
-            nodejs = pkgs.nodejs_24;
-            inherit (pkgs) pnpm_10;
-          };
-          services.open-design.webFrontend.package = pkgs.callPackage ./pkgs/open-design-web {
-            inherit (openDesignSrc) version;
-            src = patchedSrc;
-            nodejs = pkgs.nodejs_24;
-            inherit (pkgs) pnpm_10;
-          };
-        };
-
     in
     {
       nixosConfigurations = {
@@ -358,19 +309,7 @@
         # hosts/callisto/configuration.nix and
         # docs/callisto-iscsi-root-provisioning.md (live at 10.1.1.3, root
         # over ext4-iSCSI on europa's zvol).
-        callisto = mkHost ./hosts/callisto/configuration.nix [
-          openDesignPackagesModule
-        ];
-
-        # Arcade webapp pipeline TEST host — a minimal VM (tests/hosts/
-        # arcade-webapp-vm.nix) running the real
-        # modules/services/arcade-webapp.nix against the deterministic
-        # fixture corpus, with in-VM smoke assertions. Not a fleet machine:
-        # no common.nix, no sops. Driven by `make test-arcade-webapp`
-        # (scripts/test-arcade-webapp.sh); registered here so
-        # `nixos-rebuild build-vm` / the driver can reach it (and `make
-        # check` proves it evaluates).
-        arcade-webapp-vm = mkHost ./tests/hosts/arcade-webapp-vm.nix [ ];
+        callisto = mkHost ./hosts/callisto/configuration.nix [ ];
 
         # Kamatera VPS (persistent, disk-booted; not a fleet member — built
         # standalone, not via mkHost). The raw disk image is built with nixpkgs'
@@ -434,20 +373,6 @@
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/roster-writer
           { };
 
-      # ariang — AriaNg web UI for aria2, built from source at the commit
-      # the in-tree task-name patch targets (upstream master d6a7653). Exposed
-      # standalone (untuned legacyPackages, same as dsh) so the npm lock hash
-      # can be recomputed via `nix build .#ariang`; consumed by europa via
-      # modules/services/aria2.nix's pkgs.callPackage.
-      packages.x86_64-linux.ariang = (
-        import ./pkgs/ariang {
-          lib = nixpkgs.lib;
-          fetchFromGitHub = nixpkgs.legacyPackages.x86_64-linux.fetchFromGitHub;
-          buildNpmPackage = nixpkgs.legacyPackages.x86_64-linux.buildNpmPackage;
-          nodejs = nixpkgs.legacyPackages.x86_64-linux.nodejs;
-        }
-      );
-
       # meshcentral — web-based remote monitoring and management server, built
       # from the owner's fork at a pinned revision (pkgs/meshcentral). Exposed
       # standalone (untuned legacyPackages, same as dsh/ariang) so the
@@ -488,26 +413,6 @@
         }
       );
 
-      # arcade-webapp — the jupiterOS Arcade pipeline webapp (DAT currency,
-      # aria2 download control, igir verify, Skyscraper metadata, Pegasus
-      # launcher-DB generation, curation; Phase 0 stub for now). Built from
-      # in-tree stdlib-only source, same pattern as suno-backup/nom-web above
-      # — exposed standalone (untuned legacyPackages) so the vendorHash can be
-      # recomputed via `nix build .#arcade-webapp` without pulling europa's
-      # closure. In-tree per ADR-0002 D2 (no new flake input); will be
-      # consumed by modules/services/arcade-webapp.nix (Phase 1) via
-      # pkgs.callPackage.
-      packages.x86_64-linux.arcade-webapp = (
-        import ./pkgs/arcade-webapp {
-          lib = nixpkgs.lib;
-          buildGoModule = nixpkgs.legacyPackages.x86_64-linux.buildGoModule;
-          # W4a version stamping: the exact tree rev goes into the store
-          # name AND the binary (-X main.version). Dirty checkouts
-          # (self.rev null) report 0.1.0-dev.
-          rev = self.rev or "";
-        }
-      );
-
       # suno-web — browser UI over the archive suno-backup mirrors: search,
       # metadata filtering, the clip derivation graph, playlists and playback.
       # Unlike suno-backup/nom-web above this is NOT built from in-tree source
@@ -517,105 +422,13 @@
       packages.x86_64-linux.suno-web = suno-web.packages.x86_64-linux.suno-web;
       packages.x86_64-linux.toshiba-tcxwave-tools = toshiba-tcxwave-tools.packages.x86_64-linux.default;
 
-      # `nix flake check` builds every registered host closure — for a
-      # single-host bootstrap that's cheap, and it's the whole point: prove
-      # the thing builds.
-      #
-      # L2 lane (arcade remediation plan §6.E / W0): the arcade-webapp VM
-      # harness (tests/hosts/arcade-webapp-vm.nix) as a testers.runNixOSTest
-      # — BUILDING this check boots the VM and runs the in-VM smoke, so
-      # `nix build .#checks.x86_64-linux.arcade-webapp-vm` (what CI's
-      # arcade-webapp-l2-vm job runs) is a full module/service integration
-      # gate. It overrides the mapAttrs toplevel entry of the same name:
-      # building the test builds that closure anyway, so the plain toplevel
-      # check would be strictly weaker. vmSmokePoweroff=false keeps the VM
-      # alive for the driver, which asserts /run/arcade-smoke-verdict —
-      # the standalone `make test-arcade-webapp` path (build-vm + serial
-      # grep + self-poweroff) is unchanged via the arg's default.
+      # `nix flake check` evaluates every registered host closure.
       checks.x86_64-linux =
         (builtins.mapAttrs (_: host: host.config.system.build.toplevel) self.nixosConfigurations)
         // {
           # systemd-initrd iSCSI root (modules/boot/iscsi-root.nix, used by
           # callisto): two-VM boot from an iSCSI LUN over DHCP.
           iscsi-root = untunedPkgs.testers.runNixOSTest ./tests/iscsi-root.nix;
-
-          arcade-webapp-vm = untunedPkgs.testers.runNixOSTest {
-            name = "arcade-webapp-vm";
-
-            nodes.machine =
-              { ... }:
-              {
-                imports = [ ./tests/hosts/arcade-webapp-vm.nix ];
-                jupiter.tests.arcadeWebappVm.poweroffAfterSmoke = false;
-                # Match the standalone driver's shape (scripts/
-                # test-arcade-webapp.sh boots -m 1024 -smp 2); extra headroom
-                # for the real igir verify + generate passes.
-                virtualisation.memorySize = 2048;
-                virtualisation.cores = 2;
-              };
-
-            testScript = ''
-              start_all()
-
-              # The smoke service (jupiter-arcade-webapp-smoke) runs the
-              # full in-VM sequence — healthz, fixture cards, aria2
-              # pause/resume, real-igir verify (amber→green), promote,
-              # generate, scrape, curation, eXo, launch-line exec probe —
-              # and records PASS/FAIL in /run/arcade-smoke-verdict. It
-              # self-poweroffs only in the standalone path; here the VM
-              # stays up until this script has read the verdict.
-              machine.wait_for_file("/run/arcade-smoke-verdict", timeout=1800)
-              verdict = machine.succeed("cat /run/arcade-smoke-verdict").strip()
-              if verdict != "PASS":
-                  print(machine.succeed("journalctl -u jupiter-arcade-webapp-smoke -n 200 --no-pager || true"))
-                  raise Exception(f"arcade-webapp-vm smoke verdict: {verdict}")
-            '';
-          };
-
-          # L3 lane (arcade remediation plan §6.E / W3): the L2 harness
-          # PLUS chromium-in-VM Playwright driving the real dashboard —
-          # the only lane whose client sends exactly what a real browser
-          # sends (htmx's native HX-Request header, real swaps, real
-          # poll timers). Fails on any 4xx on any resource and any
-          # duplicate panel id; the only lane that could ever have seen
-          # the lifetime 403. Playwright + the chromium browser binary
-          # both come from the pinned nixpkgs' in-tree packaging (see
-          # tests/hosts/arcade-webapp-browser-vm.nix). CI runs this as
-          # the arcade-webapp-l3-browser job; the driver asserts BOTH
-          # verdicts — smoke first, then the browser lane.
-          arcade-webapp-browser-vm = untunedPkgs.testers.runNixOSTest {
-            name = "arcade-webapp-browser-vm";
-
-            nodes.machine =
-              { ... }:
-              {
-                imports = [ ./tests/hosts/arcade-webapp-browser-vm.nix ];
-                jupiter.tests.arcadeWebappVm.poweroffAfterSmoke = false;
-                # The L2 shape (2048/2) plus chromium headroom — a
-                # headless browser on top of the full webapp stack.
-                virtualisation.memorySize = 4096;
-                virtualisation.cores = 2;
-              };
-
-            testScript = ''
-              start_all()
-
-              # Smoke first (same contract as the L2 check above), then
-              # the browser lane runs strictly after it
-              # (After=jupiter-arcade-webapp-smoke.service).
-              machine.wait_for_file("/run/arcade-smoke-verdict", timeout=1800)
-              verdict = machine.succeed("cat /run/arcade-smoke-verdict").strip()
-              if verdict != "PASS":
-                  print(machine.succeed("journalctl -u jupiter-arcade-webapp-smoke -n 200 --no-pager || true"))
-                  raise Exception(f"arcade-webapp-browser-vm smoke verdict: {verdict}")
-
-              machine.wait_for_file("/run/arcade-browser-verdict", timeout=1800)
-              bverdict = machine.succeed("cat /run/arcade-browser-verdict").strip()
-              if bverdict != "PASS":
-                  print(machine.succeed("journalctl -u jupiter-arcade-webapp-browser -n 200 --no-pager || true"))
-                  raise Exception(f"arcade-webapp-browser-vm browser verdict: {bverdict}")
-            '';
-          };
         };
 
       # Documentation site: auto-generated from all jupiter.* modules

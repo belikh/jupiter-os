@@ -1,8 +1,8 @@
 # jupiter-os
 
 The Jupiter home/lab infrastructure: a declarative, ZFS-backed NixOS fleet.
-This glossary covers the fleet's domain language — hosts, the platform being
-built, and the arcade pipeline.
+This glossary covers the fleet's domain language — hosts and the platform being
+built.
 
 ## Language
 
@@ -31,27 +31,16 @@ _Avoid_: HA integration (vague), Lovelace replacement
 ### Hosts and topology
 
 **Kiosk**:
-A thin web client host — fullscreen browser pointed at the unified platform. Gaming mode (Pegasus/QML) exists on kiosks for gaming only.
+A thin web client host — fullscreen browser pointed at the unified platform.
 _Avoid_: terminal, dashboard host
 
 **Serving host**:
-callisto, the host from which every user-facing service is served: the unified platform, Postgres, MQTT, delegated builds.
+callisto, the host from which every user-facing service is served: the unified platform, Postgres, MQTT.
 _Avoid_: app server (ambiguous with the platform itself)
 
 **NAS**:
 europa, storage-only: NFS, PXE binaries, Harmonia. No new services land on it except fileserver apps by definition.
 _Avoid_: file server (that's europa's role, not a generic term)
-
-### Arcade pipeline
-
-**Arcade webapp**:
-The existing in-tree Go service (`modules/services/arcade-webapp.nix`, `pkgs/arcade-webapp/`) being absorbed as the platform's first module. It runs the ROM pipeline: DAT currency, aria2 downloads, igir verify, Skyscraper scraping, launcher-DB generation, curation.
-_Avoid_: arcade module (that's the post-absorption thing), RomM
-
-**ROM pipeline**:
-The multi-stage pipeline the arcade webapp drives (acquire → verify → scrape → launcher-DB → inventory). Runs on europa through the webapp.
-_Avid_: 
-_Avoid_: ROM downloader, scraper
 
 ### Data
 

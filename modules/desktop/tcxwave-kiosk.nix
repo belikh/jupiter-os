@@ -16,8 +16,8 @@
 #
 # The mosquitto broker (modules/services/mqtt.nix) runs on callisto, not on
 # any kiosk — all 4 kiosks are equally broker clients, pointed at callisto's
-# static DHCP-reserved IP (10.1.1.3; callisto has no DNS/mDNS resolution yet,
-# same reason build-machines.nix dials it by IP). The broker is
+# static DHCP-reserved IP (10.1.1.3; callisto has no mDNS resolution yet).
+# The broker is
 # infrastructure, not a dashboard feature, so it stays in callisto's host
 # file rather than being pulled in here. (It used to run on amalthea; moved
 # 2026-07-24 so the broker isn't coupled to a kiosk's impermanent/appliance
@@ -45,8 +45,6 @@ in
     # payload verified against the real hardware, not just eval). See
     # modules/services/customer-msr.nix for the protocol notes.
     ../services/customer-msr.nix
-    # Tailscale client for Jupiter tailnet
-    ../../modules/services/tailscale.nix
     # mqttHost default references the fleet topology module
     ../network/fleet.nix
   ];
@@ -295,44 +293,10 @@ in
     #   '';
     # Left out until verified on hardware so we don't ship a wrong transform.
 
-    # Kiosks are deliberately OFF the tailnet (nixos-review 2026-09-30): the
-    # tailnet's only consumer is CI, kiosk builds and admin run over the LAN,
-    # and nothing has ever used a kiosk's tailscale client. europa (control
-    # plane + client) and callisto (admin) keep their clients.
-
     # ---- Own closure: stock baseline -----------------------------------------
     # x86-64-v3 tuning removed fleet-wide 2026-09-17 (owner decision): the
     # kiosk takes the stock nixpkgs baseline and substitutes from
     # cache.nixos.org. No microarch flag, no Harmonia dependency.
-    #
-    # ---- Idle-time distributed build server ---------------------------------
-    # A kiosk spends ~99.9999% of its life displaying a static dashboard and
-    # idling — let the rest of the fleet borrow its CPU for builds. With the
-    # x86-64-v3 tuning gone there is no gccarch tag: the kiosk only handles
-    # ordinary x86_64-linux derivations (the in-tree packages cache.nixos.org
-    # doesn't hold).
-    #
-    # This is the REMOTE side of build eligibility — nix's own daemon here
-    # enforces system-features against what a dispatcher requests, independent
-    # of what the dispatcher's --builders string claims. Caveat carried over
-    # from build-machines.nix: each kiosk only has ~7.6GiB RAM vs callisto's
-    # 64GB — a large derivation (clang/llvm) landing here instead of callisto
-    # risks swap-thrashing or OOM. Acceptable per that module's reasoning.
-    #
-    # The pubkey matches the private half deployed as nix_build_ssh_key sops
-    # secret fleet-wide via modules/core/build-machines.nix.
-    nix.settings.system-features = lib.mkAfter [
-      "big-parallel"
-    ];
-
-    # Build server config: one job at a time using 4 cores (leaves 2 cores
-    # free for the dashboard session on the 2c/4t i5-6300U).
-    nix.settings.cores = 4;
-    nix.settings.max-jobs = 1;
-
-    users.users.root.openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILv1nEsuHqlA1ykn1p8wZmhhv1Y77cBxhgu2tAO3DhlP jupiter-fleet-nix-build"
-    ];
 
     # Bluetooth + audio for the kiosk displays. Useful for connecting wireless
     # speakers/soundbars; started by default but no cost if no BT device is present.

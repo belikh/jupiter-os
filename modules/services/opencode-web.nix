@@ -58,7 +58,7 @@ let
   # long-lived streaming sessions from being cut.
   #
   # Reuses the shape already proven on this host for design.jupiter.au
-  # (open-design-web: Caddy in front of the daemon behind the tunnel).
+  # Caddy auth-proxy in front of opencode behind the tunnel.
   authProxyCaddyfile = pkgs.writeText "opencode-web-auth-proxy.Caddyfile" ''
     {
       auto_https off

@@ -72,10 +72,9 @@ How it fits together
 --------------------
 
 - **Events.** Kiosk agents and the house assistant publish to Mosquitto on callisto.
-- **Builds.** GitHub Actions builds each host's closure on free runners and pushes it over the tailnet to Harmonia on europa. Only ``main`` is pushed, and the last three generations per host are kept as GC roots.
+- **Builds.** GitHub Actions runs formatting and ``nix flake check --no-build`` on every push and pull request.
 - **Netboot.** europa's closure carries only static iPXE and TFTP. The boot assets are derived from callisto and published after callisto has switched to the generation they were built from, so building europa never builds callisto.
 - **Secrets.** sops and age, one key per host. Secrets are read at activation, never at build time, so ``nix build`` and CI run without the keys.
-- **Games.** europa runs the cartridge pipeline (DAT checks, aria2 fetch, igir verify, scrape to Pegasus metadata) behind the arcade webapp. The kiosks no longer run games; their gaming stack was removed on 2026-11-10.
 
 |
 
@@ -101,7 +100,7 @@ Repository layout
    modules/       NixOS modules behind jupiter.* options
                   (boot/ core/ desktop/ network/ services/ storage/);
                   common.nix is the base layer
-   pkgs/          flake packages (arcade-webapp, ariang, nom-web, suno-backup, ...)
+   pkgs/          flake packages (meshcentral, nom-web, roster-writer, suno-backup, ...)
    docs/          style guide (ZEUS), stack guide, runbooks, ADRs
    secrets/       sops + age, one recipient key per host
 

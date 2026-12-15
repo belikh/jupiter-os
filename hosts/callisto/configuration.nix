@@ -14,13 +14,7 @@
 # the kernel starts has changed, from "unpack a RAM-resident squashfs" to
 # "iSCSI-login, then mount a real ext4 root over the network".
 #
-# Role: the fleet's shared Nix remote builder (jupiter.core.buildMachines,
-# in modules/core/build-machines.nix). Dwarfs every other registered host's
-# hardware, so every host delegates eligible builds here instead of
-# building locally.
-#
-# Live at 10.1.1.3 (UniFi DHCP reservation, MAC c4:65:16:b8:76:03 — see
-# modules/core/build-machines.nix).
+# Live at 10.1.1.3 (UniFi DHCP reservation, MAC c4:65:16:b8:76:03).
 #
 {
   imports = [
@@ -33,12 +27,8 @@
     ../../modules/network/pxe-publish.nix
     # BOOTP/TFTP for the SGI Indy's factory PROM (IRIX 7 hardware bring-up)
     ../../modules/network/sgi-netboot.nix
-    # Federated procurement MCP (Chinese + AU marketplaces, integration-only)
-    ../../modules/services/procurement-mcp.nix
-    # Tailscale client for Jupiter tailnet
-    ../../modules/services/tailscale.nix
     # Dedicated Cloudflare tunnel for this host's public hostnames
-    # (opencode/design/etc. via cloudflared running here)
+    # (opencode via cloudflared running here)
     ../../modules/services/cloudflare-tunnel.nix
     # opencode web UI: one serve behind the tunnel at opencode.jupiter.au
     ../../modules/services/opencode-web.nix
@@ -60,8 +50,6 @@
     # G-B-proven archive (operator run-cards drive the S/P/F ladder);
     # this module only stands up the hypervisor layer.
     ../../modules/services/haos-guest-host.nix
-    # OpenDesign — local-first design product (daemon `od` + web frontend)
-    ../../modules/services/open-design.nix
   ];
 
   networking.hostName = "callisto";
@@ -171,14 +159,6 @@
     "big-parallel"
   ];
 
-  # Dedicated key for fleet hosts to authenticate as root here for build
-  # delegation (modules/core/buildMachines.nix). Public key only — not a
-  # secret. Merges with common.nix's io-derived root key (NixOS concatenates
-  # list-type options across modules), so admin SSH access is unaffected.
-  users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILv1nEsuHqlA1ykn1p8wZmhhv1Y77cBxhgu2tAO3DhlP jupiter-fleet-nix-build"
-  ];
-
   # (x86-64-v3 tuning removed fleet-wide 2026-09-17: stock baseline + cache.)
 
   # opencode agent rig (modules/core/opencode.nix): wrapped launcher +
@@ -224,21 +204,6 @@
   # store (observed 2026-10-15 — "SQLiteError: database is locked" killing
   # the web server's v1-migration INSERT).
   jupiter.core.opencode.mattServerUrl = "http://127.0.0.1:${toString config.jupiter.services.opencodeWeb.port}";
-
-  # Symmetric peer-to-peer build pool: callisto + 4 kiosks
-  jupiter.core.buildMachines = {
-    enable = true;
-    selfHost = "callisto";
-  };
-
-  sops.secrets.tailscale_fleet_authkey = { };
-  jupiter.services.tailscale = {
-    enable = true;
-    serverUrl = "https://neptune.jupiter.au:8080";
-    tags = [ "tag:fleet" ];
-    acceptRoutes = true;
-    authKeyFile = config.sops.secrets.tailscale_fleet_authkey.path;
-  };
 
   # console-screensaver removed 2026-08-16: tty1 is the arcade session now
   # and the cmatrix-on-getty screensaver belongs to the pre-arcade headless
@@ -429,18 +394,7 @@
   jupiter.services.postgres.package = pkgs.postgresql_18;
   jupiter.services.postgres.enable = true;
 
-  # ---- Procurement MCP — fleet Postgres cache (10.1.1.3 `jupiter` db, schema `procurement`) ----
-  # The MCP server lives at /home/io/projects/procurement/server.py on this host (callisto, 10.1.1.3).
-  # When DATABASE_URL is set (sops `procurement_database_url` → postgresql://procurement:***@10.1.1.3:5432/jupiter),
-  # it caches federated results in the existing fleet `jupiter` DB, schema `procurement`
-  # (DDL in procurement/migrations/001_procurement_cache.sql, applied by the server on first connect
-  # via CREATE SCHEMA/TABLE IF NOT EXISTS — no separate DB needed). The role `procurement` is
-  # ensured here; password is sops-sourced and set via initialScript on first provision.
   services.postgresql.ensureUsers = [
-    {
-      name = "procurement";
-      ensureDBOwnership = false;
-    }
     {
       # Public Suno trending harvester (modules/services/suno-top.nix).
       # Schema-scoped like procurement: the daemon CREATEs `suno` schema +
@@ -715,117 +669,12 @@
   # never the iSCSI root, so guest I/O can't couple to europa.
   jupiter.services.haosGuestHost.enable = true;
 
-  # Wire the procurement MCP into opencode (local stdio, per-session spawn on callisto) and
-  # ensure its sops secrets are provisioned. The module itself declares the secrets; we just enable it.
-  jupiter.services.procurementMcp.enable = true;
-  # Public ingress path-scoping: only the compliance proxy may be exposed
-  # (nixos-review F-04).
-  jupiter.services.procurementMcp.complianceProxy.enable = true;
-
   # ---- Cloudflare Tunnel (dedicated per-host tunnel) ------------------------
   # A dedicated tunnel per host: a second connector on europa's tunnel would
   # be edge-routed requests its ingress doesn't know (see
   # modules/services/cloudflare-tunnel.nix). Tunnel "jupiter-callisto"
   # (85534a9c) created 2026-08-16 via `cloudflared tunnel create`; creds in
   # the cloudflare_callisto_cert sops secret.
-  # ---- OpenDesign ---------------------------------------------------------
-  # Local-first design product: daemon `od` + web frontend (static SPA +
-  # Caddy proxy). Runs alongside opencode on the serving host.
-  # Uses the default ports (daemon 7457, web 5174) and dataDir
-  # /var/lib/open-design on the iSCSI root.
-  #
-  # Public reachability is the same Cloudflare tunnel as opencode
-  # (design.jupiter.au): webFrontend binds loopback only; cloudflared
-  # proxies to it. No firewall widening needed for tunnel access.
-  jupiter.services.openDesign = {
-    enable = true;
-  };
-  # OpenDesign via Cloudflare tunnel must handle Host: design.jupiter.au
-  # arriving at Caddy on localhost:5174. Upstream's Caddy site
-  # `http://127.0.0.1:5174` only matches Host 127.0.0.1, so a tunnel
-  # request with Host design.jupiter.au gets an empty 200. Use an
-  # empty host (=> http://:5174) so Caddy binds :5174 and matches any
-  # Host, and declare the external origin so the daemon's
-  # same-origin gate (OD_ALLOWED_ORIGINS) accepts it.
-  services.open-design.webFrontend.host = "";
-  services.open-design.webFrontend.allowedOrigins = [ "https://design.jupiter.au" ];
-
-  # Loopback-only daemon routes (e.g. /api/strategies/od-next/rollout for
-  # Design Harness) are gated by requireLocalDaemonRequest which checks
-  # Host and Origin are loopback and peer is 127.0.0.1. Via the tunnel the
-  # Host is design.jupiter.au and Origin is https://design.jupiter.au,
-  # so the daemon would 403 with “request host must be a loopback daemon
-  # address”. Make Caddy rewrite both to loopback before proxying so the
-  # daemon sees a loopback request. This mirrors how the daemon's own
-  # localOriginFromHeader and isLoopbackHostname checks work.
-  systemd.services.open-design-web.serviceConfig.ExecStart = lib.mkForce (
-    let
-      caddyFile = pkgs.writeText "open-design-web.Caddyfile" ''
-        {
-          auto_https off
-          admin off
-          persist_config off
-        }
-
-        http://:5174 {
-          handle /api/* {
-            reverse_proxy 127.0.0.1:7457 {
-              header_up Host 127.0.0.1:7457
-              header_up Origin http://127.0.0.1:7457
-              flush_interval -1
-              transport http {
-                read_timeout 86400s
-                write_timeout 86400s
-              }
-            }
-          }
-          handle /artifacts/* {
-            reverse_proxy 127.0.0.1:7457 {
-              header_up Host 127.0.0.1:7457
-              header_up Origin http://127.0.0.1:7457
-            }
-          }
-          handle /frames/* {
-            reverse_proxy 127.0.0.1:7457 {
-              header_up Host 127.0.0.1:7457
-              header_up Origin http://127.0.0.1:7457
-            }
-          }
-          handle {
-            root * ${config.services.open-design.webFrontend.package}
-            try_files {path} {path}/ /index.html
-            file_server
-            encode gzip
-          }
-        }
-      '';
-    in
-    "${lib.getExe pkgs.caddy} run --config ${caddyFile} --adapter caddyfile"
-  );
-
-  # OpenDesign daemon wraps opencode via /run/current-system/sw/bin/opencode
-  # which execs $HOME/.opencode/bin/opencode and reads sops secrets at
-  # /run/secrets/* (zai_api_key, groq_api_key, dsh_env, …) as the calling
-  # user. Upstream runs as open-design (HOME=/var/lib/open-design,
-  # ProtectHome=true) so it looks in /var/lib/open-design/.opencode and
-  # cannot read /run/secrets/* (owner io/users, 0400) or /home/io. On
-  # Jupiter the fleet's LLM keys and per-user CLIs live under io, so run
-  # the daemon (and its Caddy sidecar) as io with home access. Mirrors
-  # opencode-web.service (modules/services/opencode-web.nix) which also
-  # runs as io.
-  systemd.services.open-design.serviceConfig.User = lib.mkForce "io";
-  systemd.services.open-design.serviceConfig.Group = lib.mkForce "users";
-  systemd.services.open-design.serviceConfig.ProtectHome = lib.mkForce false;
-  systemd.services.open-design.serviceConfig.ReadWritePaths = lib.mkForce [
-    "/var/lib/open-design"
-    "/home/io/.opencode"
-    "/home/io/.config"
-    "/home/io/.cache"
-  ];
-  systemd.services.open-design-web.serviceConfig.User = lib.mkForce "io";
-  systemd.services.open-design-web.serviceConfig.Group = lib.mkForce "users";
-  systemd.services.open-design-web.serviceConfig.ProtectHome = lib.mkForce false;
-
   jupiter.services.cloudflareTunnel = {
     enable = true;
     tunnelId = "85534a9c-2c13-412c-a658-322f7c36edc7";
@@ -841,22 +690,6 @@
         # itself (the UI document is served, then every /api/* fetch 401s).
         # The hop injects the credential; Cloudflare Access stays the gate.
         port = config.jupiter.services.opencodeWeb.authProxy.port;
-      }
-      {
-        hostname = "design.jupiter.au";
-        # OpenDesign web frontend (modules/services/open-design.nix).
-        # Caddy serves the SPA on 5174 and proxies /api/* to the daemon
-        # on 7457. Keep port in sync with services.open-design.webFrontend.port.
-        port = 5174;
-      }
-      {
-        hostname = "procurement.jupiter.au";
-        # Publicly reachable ONLY for eBay marketplace account deletion
-        # notifications compliance: the tunnel targets the path-scoped loopback
-        # proxy (jupiter.services.procurementMcp.complianceProxy), which
-        # forwards /ebay/notifications and 404s everything else — never the MCP
-        # port itself (nixos-review F-04).
-        port = 8788;
       }
       {
         # webfs: read-only static file store for the SGI Indy's root

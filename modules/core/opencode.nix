@@ -144,7 +144,7 @@ let
         };
       };
       provider = {
-        # Same endpoint/account as the zed/open-design provider blocks; keys come
+        # Same endpoint/account as zed provider blocks; keys come
         # from the environment the wrapper exports (never stored in JSON).
         "zai-coding" = {
           npm = "@ai-sdk/openai-compatible";
@@ -283,21 +283,6 @@ let
         enabled = true;
         timeout = 10000;
       };
-      # Procurement MCP — federated Chinese + AU procurement search (TMAPI / eBay AU / SociaVault / Apify).
-      # Integration-only — no scrapers built here; every source is a hosted API.
-      # Remote (streamable-HTTP) against the systemd unit (modules/services/
-      # procurement-mcp.nix) on 127.0.0.1:8787 — one long-lived process instead
-      # of a stdio spawn per opencode session. Killed-session drift (stale
-      # server.py code in memory) was the failure mode that motivated this.
-      # Keys are loaded by the unit's sops EnvironmentFile, so the wrapper's
-      # env exports are no longer needed for this server (they remain for any
-      # manual CLI use of server.py).
-      mcp.procurement = {
-        type = "remote";
-        url = "http://127.0.0.1:8787/mcp";
-        enabled = true;
-        timeout = 30000;
-      };
       # Local plugin as a file:/// URI — the form the proven laptop rig
       # runs on this same 1.18.x series; bare store paths are unproven.
       plugin = [
@@ -318,7 +303,7 @@ let
     # running io's launcher as matt (2026-09-08). No secret leaked — every
     # read correctly denied — but the wrapper must abort with one clear line
     # instead of exporting empty keys. Guards only the two MANDATORY
-    # providers (default + small_model); the optional dsh_env/procurement
+    # providers (default + small_model); the optional dsh_env
     # exports keep their own [ -f ] tolerance.
     for f in ${config.sops.secrets.zai_api_key.path} ${config.sops.secrets.groq_api_key.path}; do
       if ! [ -r "$f" ]; then
@@ -334,14 +319,6 @@ let
     export CLOUDFLARE_BROWSER_RUN_TOKEN="$(cat ${config.sops.secrets.cloudflare_browser_run_token.path})"
     export CF_ACCOUNT_ID="19f62c2ef7861336d274166233ba3a17"
     export HA_MCP_TOKEN="$(cat ${config.sops.secrets.ha_mcp_token.path})"
-    # Procurement MCP — Chinese + AU federated search (callisto, 10.1.1.3 Postgres cache)
-    if [ -f ${config.sops.secrets.procurement_tmapi_token.path} ]; then export TMAPI_TOKEN="$(cat ${config.sops.secrets.procurement_tmapi_token.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_sociavault_key.path} ]; then export SOCIAVAULT_API_KEY="$(cat ${config.sops.secrets.procurement_sociavault_key.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_apify_token.path} ]; then export APIFY_TOKEN="$(cat ${config.sops.secrets.procurement_apify_token.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_database_url.path} ]; then export DATABASE_URL="$(cat ${config.sops.secrets.procurement_database_url.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_ebay_app_id.path} ]; then export EBAY_APP_ID="$(cat ${config.sops.secrets.procurement_ebay_app_id.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_ebay_cert_id.path} ]; then export EBAY_CERT_ID="$(cat ${config.sops.secrets.procurement_ebay_cert_id.path})"; fi
-    if [ -f ${config.sops.secrets.procurement_ebay_deletion_token.path} ]; then export EBAY_DELETION_TOKEN="$(cat ${config.sops.secrets.procurement_ebay_deletion_token.path})"; fi
     exec "$HOME/.opencode/bin/opencode" "$@"
   '';
 
@@ -823,45 +800,6 @@ in
     # Home Assistant MCP path token (mcp-ha-connect). Recovered blind from
     # fish history into sops (never displayed) 2026-08-29.
     sops.secrets.ha_mcp_token = {
-      owner = "io";
-      mode = "0400";
-    };
-
-    # Procurement MCP — federated Chinese + AU procurement (integration-only, no scrapers).
-    # Hosted on callisto; opencode spawns it per session as local stdio (mcp.procurement above).
-    # Fleet Postgres on 10.1.1.3 `jupiter` db per stack law when DATABASE_URL is set.
-    sops.secrets.procurement_tmapi_token = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_sociavault_key = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_apify_token = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_database_url = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_ebay_app_id = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_ebay_cert_id = {
-      sopsFile = ../../secrets/procurement.yaml;
-      owner = "io";
-      mode = "0400";
-    };
-    sops.secrets.procurement_ebay_deletion_token = {
-      sopsFile = ../../secrets/procurement.yaml;
       owner = "io";
       mode = "0400";
     };

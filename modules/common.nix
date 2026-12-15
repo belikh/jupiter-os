@@ -25,7 +25,6 @@
     ./boot/fallout-splash.nix
     ./boot/jupiter-splash.nix
     ./core/build-tuning.nix
-    ./core/build-machines.nix
     ./core/harmonia-substituter.nix
     ./core/branding.nix
     ./services/llama-server.nix

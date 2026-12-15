@@ -1,4 +1,4 @@
-.PHONY: vulnix build-all check update fmt fmt-check verify-arcade status-arcade fixture-arcade test-arcade-webapp check-arcade-webapp check-ledger docs docs-serve
+.PHONY: vulnix build-all check update fmt fmt-check docs docs-serve
 
 # CVE scan of one host's system derivation with vulnix (NVD match on
 # name+version; hits are leads, see .opencode/skills/nixos-updates/references/cve-triage.md).
@@ -44,54 +44,6 @@ test-%:
 # Usage: make boot-smoke-amalthea
 boot-smoke-%:
 	./scripts/boot-smoke.sh $* 300
-
-# Empirical eXo Pegasus metadata checks (issue #40 acceptance / issue #42
-# item 5). Needs the collections actually mounted, so it can't be a
-# `nix flake check` — run it on europa against the curated dataset roots, or
-# on a kiosk against its merge mounts (jupiter.exodos.mergeMountBase,
-# default /mnt/exo-games — see modules/desktop/exodos.nix). Not runnable
-# from a plain dev checkout with no eXo mounts present.
-# Usage: make verify-arcade [ROOTS="/other/path/exo-dos ..."]
-ROOTS ?= /mnt/exo-games/exo-dos /mnt/exo-games/exo-win3x /mnt/exo-games/exo-win9x
-verify-arcade:
-	./scripts/verify-exo-collections.sh $(ROOTS)
-
-# Fleet arcade status — pretty-print the fleet inventory JSON (cartridge
-# ROM counts/sizes + eXo art coverage). P8: the webapp SERVES the document
-# (field-for-field parity with the retired jupiter-arcade-inventory unit's
-# state file); scripts/arcade-status.sh reads the webapp endpoint first and
-# falls back to the legacy SSH path during transition.
-status-arcade:
-	./scripts/arcade-status.sh
-
-# Regenerate the arcade-webapp fixture ROM tree (deterministic, self-authored
-# dummy bytes — see tests/fixtures/arcade/README.md) and run the igir
-# zero-unmatched gate over it (gauntlet plan §1.3 item 6 / AC-3 fixture half).
-# Needs go on PATH; igir comes from the flake's locked nixpkgs via nix run
-# (override with IGIR=/path/to/igir to use a local binary).
-fixture-arcade:
-	./scripts/fixture-arcade.sh
-
-# Arcade webapp pipeline VM test (gauntlet plan §4 Phase 1): boots the
-# minimal test host tests/hosts/arcade-webapp-vm.nix — the real
-# modules/services/arcade-webapp.nix against the fixture corpus — and
-# asserts service up, /healthz, dashboard fixture counts, rescan. Needs
-# /dev/kvm for a sane boot time.
-test-arcade-webapp:
-	./scripts/test-arcade-webapp.sh
-
-# L1 lane (arcade remediation SPEC.md W0): go vet + race-enabled tests on
-# pkgs/arcade-webapp, using the flake devShell's pinned Go toolchain — the
-# exact commands .github/workflows/ci.yml's arcade-webapp-l1 job runs, so
-# agent, human and CI see identical results.
-check-arcade-webapp:
-	nix develop -c bash -c 'cd pkgs/arcade-webapp && go vet ./... && go test -race ./...'
-
-# Remediation ledger gate (SPEC.md constitution §1.3): every deferral and
-# adoption is a dated TSV row; CI fails when a row's trigger date arrives
-# with the row still open. Prose deferrals are unconstitutional.
-check-ledger:
-	./scripts/ledger-check.sh docs/plans/arcade-remediation-ledger.tsv
 
 # Update flake locks
 update:

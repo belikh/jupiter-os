@@ -14,21 +14,6 @@
 }:
 
 {
-  # jupiter-arcade.slice — the resource plane of the europa arcade webapp
-  # (modules/services/arcade-webapp.nix). Unit-level caps stay with the unit
-  # (the webapp's MemoryMax=2G/CPUQuota=160% tightens inside the slice's
-  # bounds); the slice caps the plane: the webapp plus its igir and
-  # Skyscraper children.
-  jupiterArcadeSlice = {
-    description = "jupiterOS Arcade resource plane (webapp pipeline)";
-    wantedBy = [ "multi-user.target" ];
-    sliceConfig = {
-      MemoryMax = "3G";
-      CPUAccounting = true;
-      MemoryAccounting = true;
-    };
-  };
-
   # --- service hardening (nom-web / suno-web / suno-backup) ------------------
 
   # The common sandbox stanza for the fleet's long-running Go services.

@@ -41,14 +41,9 @@
     ../../modules/services/console-screensaver.nix
     ../../modules/services/cloudflare-tunnel.nix
     ../../modules/services/iscsi-target.nix
-    ../../modules/services/headscale.nix
-    ../../modules/services/tailscale.nix
-    ../../modules/services/arcade-webapp.nix
     ../../modules/services/suno-backup.nix
     ../../modules/services/suno-web.nix
-    ../../modules/services/aria2.nix
     ../../modules/services/meshcentral.nix
-    ../../modules/core/build-machines.nix
   ];
 
   networking.hostName = "europa";
@@ -100,53 +95,6 @@
   # them rebuilding it from source each run. Cost: europa's store grows to
   # the full build closure of the retained builds.
   nix.settings.keep-outputs = true;
-
-  # ---- Remote builder (callisto) -------------------------------------------
-  # europa is the NAS, not a Skylake build-pool member (modules/core/
-  # build-machines.nix covers callisto + the kiosks), so it is a CLIENT of the
-  # pool: callisto builds whatever cache.nixos.org doesn't already hold — the
-  # in-tree packages (meshcentral, dsh, arcade-webapp, …) — so europe never
-  # grinds them out on its 2-core Excavator. This is the delegation CLAUDE.md
-  # describes ("europa delegates inline to nix.buildMachines").
-  #
-  # Before 2026-09-17 europa carried a stale /root/.ssh/config pointing at
-  # nix_build_ssh_key while the key itself was never declared on this host, so
-  # europa->callisto SSH failed with "no such identity" and the delegation had
-  # silently never worked — europa self-built everything. The key is the fleet
-  # build key every builder already trusts at root (public half
-  # "jupiter-fleet-nix-build", pinned in callisto's authorized_keys).
-  sops.secrets.nix_build_ssh_key = { };
-
-  nix.distributedBuilds = true;
-  nix.buildMachines = [
-    {
-      hostName = config.jupiter.fleet.addresses.callisto;
-      system = "x86_64-linux";
-      protocol = "ssh-ng";
-      sshUser = "root";
-      sshKey = config.sops.secrets.nix_build_ssh_key.path;
-      maxJobs = 1;
-      speedFactor = 2;
-      supportedFeatures = [
-        "big-parallel"
-      ];
-      mandatoryFeatures = [ ];
-    }
-  ];
-
-  programs.ssh.extraConfig = ''
-    Host ${config.jupiter.fleet.addresses.callisto}
-      IdentityFile ${config.sops.secrets.nix_build_ssh_key.path}
-      IdentitiesOnly yes
-  '';
-
-  # Pin callisto's host key declaratively (captured 2026-07-24; same value the
-  # disabled build-machines.nix module carries) so the builder connection never
-  # depends on a mutable known_hosts.
-  programs.ssh.knownHosts.callisto = {
-    hostNames = [ config.jupiter.fleet.addresses.callisto ];
-    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIINKUMgEPCzZRq74JtvkMmfmT6gOmZWGGq8G9lNqqKsU";
-  };
 
   # ---- Storage profile (OS SSD) --------------------------------------------
   # Stateful root (no impermanence — the NAS needs persistent state).
@@ -203,7 +151,6 @@
   jupiter.nas.bond.enable = false;
 
   # ---- Services ------------------------------------------------------------
-  # Headscale control plane server (self-hosted Tailscale)
   # ---- ha-linux-agent (server role) ----
   # The reliability rework's first server-class deploy: one system service
   # (User=io), headless role — no session bus here, session-dependent
@@ -215,83 +162,7 @@
     role = "server";
   };
 
-  jupiter.services.headscale = {
-    enable = true;
-    # NOT https://headscale.jupiter.au: that's Cloudflare-Tunnel-fronted and
-    # cloudflared cannot carry the TS2021/DERP protocols at all (both are
-    # HTTP-Upgrade-based over POST, which cloudflared only supports for GET
-    # — github.com/cloudflare/cloudflared#883, confirmed live: every
-    # request through the tunnel got its Upgrade header stripped). This
-    # also drives the DERP relay's advertised port (see serverUrl's option
-    # doc in modules/services/headscale.nix) — http://…:8080 makes the
-    # DERP node advertise plain-HTTP port 8080 (matching europa's real
-    # listener, which never terminates TLS itself) instead of the default
-    # 443-over-TLS that only Cloudflare Tunnel would serve.
-    # neptune.jupiter.au:8080 is a direct UDM port-forward to europa:8080,
-    # already required for CI's tailscale registration (GitHub-hosted
-    # runners have no outbound IPv6 for the equivalent IPv6-only forward).
-    # https, not http: DERP relay connections require REAL TLS regardless
-    # of scheme (confirmed live: "tls: first record does not look like a
-    # TLS handshake" against a plain-HTTP listener) — headscale terminates
-    # its own TLS here via Let's Encrypt (below) rather than relying on
-    # Cloudflare Tunnel, which cannot carry DERP/TS2021 at all.
-    serverUrl = "https://neptune.jupiter.au:8080";
-    # Database on persistent ZFS dataset
-    database = {
-      type = "sqlite";
-      path = "/var/lib/headscale/db.sqlite";
-    };
-    # Real TLS via headscale's built-in ACME (autocert), terminated
-    # directly on listenAddr (8080) — NOT Cloudflare Tunnel, which breaks
-    # DERP/TS2021 (see serverUrl's comment above). HTTP-01 validation
-    # needs port 80 forwarded to this host (UDM port-forward, separate
-    # from the 8080 one).
-    tls = {
-      certPath = "";
-      keyPath = "";
-      letsencryptHostname = "neptune.jupiter.au";
-      acmeEmail = "io@jupiter.au";
-    };
-    # DERP server for NAT traversal. UDP 3478 (STUN) is forwarded on both
-    # IPv6 (europa's other exposed ports) and IPv4 (neptune.jupiter.au,
-    # added specifically for IPv4-only clients like GitHub-hosted CI
-    # runners, which have no outbound IPv6 at all). ipv4 advertises
-    # neptune's public IPv4 in the DERP map so clients connect directly by
-    # IP rather than resolving HostName (which would otherwise still be
-    # server_url's host — see above for why that must NOT be the
-    # Cloudflare-Tunnel-fronted hostname).
-    # Only the leaf that differs from the module default. Everything else
-    # (region 999/jupiter, STUN 3478, and crucially derp.urls' public DERP
-    # fallback) comes from modules/services/headscale.nix. This block used to
-    # restate the whole server attrset, which — under the old attrsOf option
-    # shape — replaced the default outright and deleted `urls`, forcing all
-    # relayed CI traffic through europa's own DERP. See that option's comment.
-    derp.server.ipv4 = "157.85.248.45"; # neptune.jupiter.au
-  };
-
-  # Tailscale client for this host (connects to local headscale). Reusable
-  # tag:fleet pre-auth key, shared fleet-wide via sops — self-registers on
-  # switch, no manual `headscale auth register` step needed.
-  sops.secrets.tailscale_fleet_authkey = { };
-  jupiter.services.tailscale = {
-    enable = true;
-    # Not the local loopback anymore: once headscale's listenAddr requires
-    # real TLS (via letsencryptHostname above), a plain-HTTP local
-    # connection to 127.0.0.1:8080 no longer works, and a TLS one wouldn't
-    # validate anyway (the cert covers neptune.jupiter.au, not
-    # 127.0.0.1/10.1.1.2). Goes out through the public URL and back in via
-    # the router's port-forward (NAT hairpin) instead — untested whether
-    # the UDM supports this for a host reaching its own forwarded address.
-    serverUrl = "https://neptune.jupiter.au:8080";
-    tags = [ "tag:fleet" ];
-    acceptRoutes = true;
-    authKeyFile = config.sops.secrets.tailscale_fleet_authkey.path;
-  };
-
-  # Cloudflare Tunnel — now fronts both Harmonia cache AND Headscale control plane.
-  # Harmonia serves the read-only cache at cache.jupiter.au.
-  # Headscale serves the Tailscale control plane at headscale.jupiter.au.
-  # Both reached via Cloudflare Tunnel (public) or direct tailnet (LAN).
+  # Cloudflare Tunnel — fronts Harmonia cache and remaining public routes.
   jupiter.services.cloudflareTunnel = {
     enable = true;
     # Cloudflare tunnel UUID (from ~/.cloudflared/<id>.json / the dashboard).
@@ -301,27 +172,12 @@
     harmoniaPort = 5000;
     extraIngress = [
       {
-        hostname = "headscale.jupiter.au";
-        port = 8080;
-      }
-
-      {
         # Home Assistant MCP server (mcp-ha-connect) on the HA box at 10.1.1.72.
         # Routing left pending a use-or-delete decision. The
         # /private_<token> path is the shared secret and is NOT stored here.
         hostname = "ha-mcp.jupiter.au";
         host = config.jupiter.fleet.addresses.homeassistant;
         port = 9583;
-      }
-      {
-        # AriaNg web UI for the aria2 download manager (see aria2.nix).
-        # W1-T1: the rpc.jupiter.au JSON-RPC tunnel route is REMOVED — the
-        # daemon is loopback-only now and AriaNg reaches it through this
-        # vhost's same-origin /jsonrpc proxy. Remote RPC ops return only
-        # behind a Cloudflare Access policy on a re-added route
-        # (ledger row W1-D1), never secret-only on a public ingress.
-        hostname = "ariang.jupiter.au";
-        port = 8083;
       }
       {
         # suno-web (Suno archive browser UI, this host :8093 —
@@ -380,47 +236,6 @@
     initiatorIqn = "iqn.2026-07.au.jupiter:callisto";
   };
 
-  # ---- jupiterOS Arcade (europa-side pipeline) ----------------------------
-  # The arcade-webapp owns the whole cartridge-ROM pipeline since the
-  # gauntlet (docs/plans/arcade-webapp-gauntlet.md): DAT currency, aria2
-  # download control, igir verify/organize, Skyscraper scraping, launcher-DB
-  # generation, curation, and the fleet inventory JSON
-  # (http://<europa>:8094/inventory.json — field-for-field parity with the
-  # retired unit's file). The old sprawl is retired repo-side here:
-  #   * jupiter-rom-acquire / jupiter-rom-dats / jupiter-rom-verify oneshots
-  #     (modules/services/rom-acquire.nix — removed),
-  #   * jupiter-rom-scrape daily timer (modules/services/rom-scraper.nix —
-  #     removed; the webapp carries the cadence in-process),
-  #   * jupiter-arcade-inventory hourly timer (modules/services/
-  #     arcade-inventory.nix — removed; the webapp serves the JSON).
-  # scripts/cartridge-{verify,scrape}.sh + fetch-mclean-1g1r-dats.sh moved
-  # to scripts/deprecated/. NOTE: this takes effect at europa's NEXT
-  # nixos-rebuild switch (coordinator-gated cutover, post-merge) — until
-  # then the live host still runs the old units alongside the webapp.
-  # aria2 + AriaNg STAY (general-purpose daemon; the webapp is its
-  # ROM-facing front end and links AriaNg for non-arcade downloads), and
-  # keep the incoming root writable so partial downloads resume in place.
-  # Secret wiring (final-audit FIN-05): the cutover above retires
-  # rom-acquire/rom-scraper, and with them that module pair's sops
-  # declarations — without re-wiring, arcadeWebapp would lose aria2 RPC
-  # auth (download control dead) and both scraper credential sources at
-  # switch. Paths only, values never touched:
-  #   * aria2SecretFile points at jupiter_aria2_rpc_secret, still declared
-  #     by modules/services/aria2.nix (enabled below) — pure pointer per
-  #     D-P2b, no second declaration;
-  #   * screenscraper_creds + tgdb_apikey exist unchanged in
-  #     secrets/secrets.yaml but their ONLY declaration lived in the
-  #     deleted rom-scraper.nix — re-declared verbatim host-side in the
-  #     sops block below (the webapp module stays deliberately sops-free,
-  #     D-P2b).
-  jupiter.services.arcadeWebapp = {
-    enable = false;
-    openFirewall = true;
-    aria2SecretFile = config.sops.secrets.jupiter_aria2_rpc_secret.path;
-    screenscraperCredsFile = config.sops.secrets.screenscraper_creds.path;
-    tgdbApikeyFile = config.sops.secrets.tgdb_apikey.path;
-  };
-
   # Suno account backup daemon — DISABLED 2026-09-13: Suno now enforces
   # limited downloads, so the WAV backfill must stay off to preserve the
   # remaining quota. Leave the module import in place; re-enable only after
@@ -439,30 +254,6 @@
     openFirewall = true;
   };
 
-  # aria2 + AriaNg web UI — LAN at http://10.1.1.2:8083
-  jupiter.services.aria2 = {
-    enable = false;
-    downloadDir = "/tank/downloads";
-    openFirewall = true;
-    # AriaNg (web UI) defaults its RPC connection to this host's LAN
-    # address on the AriaNg vhost port (:8083) — the vhost's /jsonrpc
-    # location reverse-proxies to the loopback-bound daemon (:6800), so
-    # the RPC URL is same-origin with the UI. The RPC secret is still
-    # entered once per browser (never embedded in the served page — would
-    # leak the daemon's auth to anyone on the LAN). Remote (off-LAN) RPC
-    # is deferred to a Cloudflare-Access-fronted route (ledger W1-D1).
-    rpcHost = config.jupiter.fleet.addresses.europa;
-    # The arcade webapp submits its per-system torrents with
-    # dir=<incomingDir>/<sys> (fire-and-forget via the JSON-RPC endpoint), so
-    # the daemon needs the incoming root writable to resume partials in
-    # place. Literal path: rom-acquire.nix (which owned the option) is
-    # retired with the P8 sprawl removal.
-    extraWritableDirs = [ "/tank/archive/retro/cache/incoming/nointro-nintendo" ];
-    # Enable IPv6 DHT (--enable-dht6). Bind to europa's stable global unicast
-    # address (the mngtmpaddr EUI-64 one, not the rotating temporaries).
-    dhtListenAddr6 = "2402:1060:2305:0:d267:26ff:fed3:b0a5";
-  };
-
   # ---- MeshCentral (remote management) ------------------------------------
   # A named stack-guide §1 exception: the management plane lives on the
   # always-on NAS rather than callisto, because callisto boots its root over
@@ -476,8 +267,7 @@
   # Tunnel route and no router port-forward (owner decision 2026-09-17).
   # Agents and browsers reach it at europa's static LAN address, the same
   # address every other host already dials europa on. redirPort 0 disables the
-  # :80 redirect listener — headscale already owns :80 for its ACME HTTP-01
-  # challenge.
+  # :80 redirect listener.
   #
   # If this is ever exposed beyond the LAN, put an authenticating perimeter in
   # front of it first: it is a remote-control plane (stack-guide §4).
@@ -495,14 +285,6 @@
   # harmonia_sign_key: private Nix binary-cache signing key for Harmonia
   # (generated via nix-store --generate-binary-cache-key).
   sops.secrets.harmonia_sign_key = { };
-  # screenscraper_creds / tgdb_apikey: ScreenScraper credentials + TheGamesDB
-  # API key for the arcade-webapp scrape driver. Same sops keys the retired
-  # rom-scraper.nix declared (values unchanged in secrets/secrets.yaml);
-  # re-declared host-side at the FIN-05 wiring so activation keeps rendering
-  # them for the webapp after cutover. Default 0400 root is fine — the
-  # webapp runs as root.
-  sops.secrets.screenscraper_creds = { };
-  sops.secrets.tgdb_apikey = { };
 
   environment.systemPackages = with pkgs; [
     nix-output-monitor
