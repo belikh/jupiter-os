@@ -206,11 +206,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797289123,
-        "narHash": "sha256-Ci3PMQQp7/MI2zTxiZreJBxyqMI1Rxc+rW/IzfX8R0s=",
+        "lastModified": 1797292869,
+        "narHash": "sha256-CRbPFaTagDVRDLIdWLYlZrTOmAX9woY/Gn/VOAnKpsM=",
         "owner": "belikh",
         "repo": "toshiba-tcxwave-tools",
-        "rev": "fb7cb73b5bf8c6d96e1b73ff9d01c4b9b277acf7",
+        "rev": "f2361622c5fe07c93f37db06fc2c37242938ca58",
         "type": "github"
       },
       "original": {
