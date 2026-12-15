@@ -65,6 +65,8 @@ in
       '';
     };
 
+    raplControl = lib.mkEnableOption "writable Intel/AMD RAPL PL1/PL2 power-limit controls in ha-linux-agent";
+
     launcherApps = lib.mkOption {
       type = lib.types.listOf (
         lib.types.submodule {
@@ -177,6 +179,8 @@ in
           # 2026-07-25: io still saw a separate slider alongside the new
           # light).
           backlight = cfg.role != "kiosk";
+          rapl = true;
+          rapl_control = cfg.raplControl;
         };
         backends.launcher.apps = map (
           app:
