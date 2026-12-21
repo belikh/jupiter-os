@@ -17,7 +17,7 @@
 
   jupiter.tcxWaveKiosk = {
     enable = true;
-    dashboardUrl = "https://iot.jupiter.au/office-command/office";
+    dashboardUrl = "https://iot.jupiter.au/office-kiosk/ops";
     disk = "/dev/disk/by-id/REPLACE-ME-adrastea-os-disk"; # set real by-id before install
   };
 }

@@ -20,7 +20,7 @@
 
   jupiter.tcxWaveKiosk = {
     enable = true;
-    dashboardUrl = "https://iot.jupiter.au/jupiter-terminal";
+    dashboardUrl = "https://iot.jupiter.au/jupiter-kiosk/quarters";
     disk = "/dev/disk/by-id/ata-SanDisk_SD9SN8W128G1011_204903800470";
   };
 }
