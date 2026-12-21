@@ -53,6 +53,11 @@
     # exportfs accepts a plain (non-mountpoint) subdirectory of the /var ZFS
     # dataset fine, no fsid= needed.
     /var/log/jupiter-ci  ${config.jupiter.fleet.addresses.callisto}/32(ro,sync,no_subtree_check)
+
+    # Proxmox (lenovo) vzdump offload target (inherits tank/backups sanoid
+    # `important` snapshots). Scoped to lenovo alone; sync so completed backup
+    # archives are durably committed on tank before vzdump reports success.
+    /tank/backups/proxmox  ${config.jupiter.fleet.addresses.lenovo}/32(rw,sync,no_subtree_check,no_root_squash)
   '';
 
   networking.firewall.allowedTCPPorts = [ 2049 ];

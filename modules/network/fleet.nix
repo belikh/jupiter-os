@@ -39,5 +39,6 @@
     europa = "10.1.1.2"; # NAS + data hub + Harmonia + PXE
     callisto = "10.1.1.3"; # shared builder + MQTT broker (MAC c4:65:16:b8:76:03)
     homeassistant = "10.1.1.72"; # the HA box (not a NixOS fleet member)
+    lenovo = "10.1.1.20"; # Proxmox host (non-NixOS)
   };
 }
