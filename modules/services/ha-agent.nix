@@ -65,6 +65,17 @@ in
       '';
     };
 
+    launcherPollIntervalSecs = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = ''
+        Optional fast poll interval (seconds) for launcher unit state and
+        backlight brightness, pushed only on change independently of
+        `pollIntervalSecs`. Lets kiosks keep screen-power/backlight updates
+        responsive while polling host telemetry every 30-60s.
+      '';
+    };
+
     raplControl = lib.mkEnableOption "writable Intel/AMD RAPL PL1/PL2 power-limit controls in ha-linux-agent";
 
     launcherApps = lib.mkOption {
@@ -182,20 +193,25 @@ in
           rapl = true;
           rapl_control = cfg.raplControl;
         };
-        backends.launcher.apps = map (
-          app:
-          {
-            inherit (app)
-              id
-              name
-              unit
-              scope
-              ;
-          }
-          // lib.optionalAttrs (app.group != null) { inherit (app) group; }
-          // lib.optionalAttrs (app.icon != null) { inherit (app) icon; }
-          // lib.optionalAttrs (app.backlight != null) { inherit (app) backlight; }
-        ) cfg.launcherApps;
+        backends.launcher = {
+          apps = map (
+            app:
+            {
+              inherit (app)
+                id
+                name
+                unit
+                scope
+                ;
+            }
+            // lib.optionalAttrs (app.group != null) { inherit (app) group; }
+            // lib.optionalAttrs (app.icon != null) { inherit (app) icon; }
+            // lib.optionalAttrs (app.backlight != null) { inherit (app) backlight; }
+          ) cfg.launcherApps;
+        }
+        // lib.optionalAttrs (cfg.launcherPollIntervalSecs != null) {
+          poll_interval_secs = cfg.launcherPollIntervalSecs;
+        };
       };
     };
   };

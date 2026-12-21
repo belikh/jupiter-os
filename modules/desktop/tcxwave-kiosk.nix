@@ -192,11 +192,12 @@ in
       enable = true;
       role = "kiosk";
       mqttHost = lib.mkDefault config.jupiter.fleet.addresses.callisto;
-      # 1s poll so the screen light's on/off + brightness track physical
-      # button/touch changes in HA without a noticeable lag (io: "i want
-      # updates every second"). Applies to every sensor this agent exposes
-      # fleet-wide (CPU/session/etc too), not just the screen.
-      pollIntervalSecs = 1;
+      # Split telemetry cadences: host sensors (CPU/mem/disk/RAPL/uptime/etc.)
+      # poll every 60s to avoid recorder write amplification and Wi-Fi churn,
+      # while backend-launcher checks screen-power + backlight every 1s and
+      # pushes immediately on change only.
+      pollIntervalSecs = 60;
+      launcherPollIntervalSecs = 1;
       raplControl = true;
       launcherApps = [
         {
