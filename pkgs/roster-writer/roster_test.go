@@ -106,6 +106,15 @@ func TestComputeContract(t *testing.T) {
 	if c.EndISO != "2026-10-01T03:00:00.000Z" {
 		t.Fatalf("end_iso: %s", c.EndISO)
 	}
+	if c.WakeTimeISO != "2026-09-30T16:30:00.000Z" {
+		t.Fatalf("wake_time_iso: %s", c.WakeTimeISO)
+	}
+	if c.TodayMode != "off" {
+		t.Fatalf("today_mode: want off, got %s", c.TodayMode)
+	}
+	if !c.EarlyStartTomorrow {
+		t.Fatalf("early_start_tomorrow: want true for 03:30 on 2026-10-01")
+	}
 }
 
 func TestDetectChanges(t *testing.T) {

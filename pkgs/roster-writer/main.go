@@ -104,6 +104,39 @@ func readFeedState(db *sql.DB) (raw string, err error) {
 	return raw, err
 }
 
+func readChangeLogSummary(db *sql.DB, now time.Time) (ChangeLogSummary, error) {
+	var out ChangeLogSummary
+	cutoff := now.UTC().Add(-7 * 24 * time.Hour)
+	if err := db.QueryRow(
+		`SELECT count(*) FROM public.shift_change_log WHERE detected_at >= $1`,
+		cutoff,
+	).Scan(&out.CountLast7d); err != nil {
+		return out, fmt.Errorf("count shift_change_log: %w", err)
+	}
+	rows, err := db.Query(`
+SELECT shift_date::text, detected_at, coalesce(old_start,''), coalesce(new_start,'')
+FROM public.shift_change_log
+ORDER BY detected_at DESC
+LIMIT 10`)
+	if err != nil {
+		return out, fmt.Errorf("query shift_change_log: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e ChangeLogEntry
+		var detected time.Time
+		if err := rows.Scan(&e.ShiftDate, &detected, &e.OldStart, &e.NewStart); err != nil {
+			return out, fmt.Errorf("scan shift_change_log: %w", err)
+		}
+		e.DetectedAt = detected.UTC().Format(time.RFC3339)
+		out.Recent = append(out.Recent, e)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("iterate shift_change_log: %w", err)
+	}
+	return out, nil
+}
+
 // writeRoster mirrors the n8n roster writer: replace the table, refresh
 // history, log changes, update feed state — all in one transaction.
 func writeRoster(db *sql.DB, raw string, rows []RosterRow, changes []Change, now time.Time) error {
@@ -171,7 +204,11 @@ func pass(cfg config, db *sql.DB, mq *mqttPublisher) error {
 	if err := writeRoster(db, raw, rrows, changes, now); err != nil {
 		return err
 	}
-	if err := mq.publishContract(cfg, contract, now); err != nil {
+	changeSummary, err := readChangeLogSummary(db, now)
+	if err != nil {
+		return fmt.Errorf("change log summary: %w", err)
+	}
+	if err := mq.publishContract(cfg, contract, changeSummary, now); err != nil {
 		return fmt.Errorf("mqtt: %w", err)
 	}
 	cf, _ := json.Marshal(contract)

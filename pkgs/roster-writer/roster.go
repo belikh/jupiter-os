@@ -259,20 +259,38 @@ func sortedRows(m map[string]RosterRow, now time.Time) []RosterRow {
 	return rows
 }
 
-// Contract is the HA sensor payload computed exactly as Compute Next Shift.
+// Contract is the HA sensor payload computed exactly as Compute Next Shift,
+// plus derived wake/day helpers published alongside it over MQTT.
 type Contract struct {
-	State         string
-	ShiftDate     string
-	Day           string
-	StartLocal    string
-	EndLocal      string
-	Location      string
-	DurationHours any
-	StartsInHours any
-	EndISO        string
-	ThisWeekCount int
-	ThisWeekHours float64
-	Upcoming      string
+	State              string
+	ShiftDate          string
+	Day                string
+	StartLocal         string
+	EndLocal           string
+	Location           string
+	DurationHours      any
+	StartsInHours      any
+	EndISO             string
+	ThisWeekCount      int
+	ThisWeekHours      float64
+	Upcoming           string
+	WakeTimeISO        string
+	TodayMode          string
+	EarlyStartTomorrow bool
+}
+
+// ChangeLogSummary carries the retained shift_change_log MQTT payload.
+type ChangeLogSummary struct {
+	CountLast7d int              `json:"count_last_7d"`
+	Recent      []ChangeLogEntry `json:"recent"`
+}
+
+// ChangeLogEntry matches one row from public.shift_change_log.
+type ChangeLogEntry struct {
+	ShiftDate  string `json:"shift_date"`
+	DetectedAt string `json:"detected_at"`
+	OldStart   string `json:"old_start"`
+	NewStart   string `json:"new_start"`
 }
 
 type upcomingEntry struct {
@@ -284,13 +302,29 @@ type upcomingEntry struct {
 }
 
 func computeContract(rows []RosterRow, now time.Time) Contract {
+	todayDate, _ := brisParts(now)
+	tomorrowDate, _ := brisParts(now.Add(24 * time.Hour))
+	todayMode := "off"
+	earlyTomorrow := false
 	var future []RosterRow
 	for _, r := range rows {
+		if r.Date == todayDate {
+			todayMode = r.Category
+		}
+		if r.Date == tomorrowDate && r.Category == "shift" && r.StartLoc != "" && r.StartLoc < "06:00" {
+			earlyTomorrow = true
+		}
 		if r.IsFuture && r.Category == "shift" {
 			future = append(future, r)
 		}
 	}
-	c := Contract{State: "unknown", ThisWeekCount: 0}
+	c := Contract{
+		State:              "unknown",
+		ThisWeekCount:      0,
+		WakeTimeISO:        "unknown",
+		TodayMode:          todayMode,
+		EarlyStartTomorrow: earlyTomorrow,
+	}
 	if len(future) == 0 {
 		up, _ := json.Marshal([]upcomingEntry{})
 		c.Upcoming = string(up)
@@ -319,18 +353,21 @@ func computeContract(rows []RosterRow, now time.Time) Contract {
 		endISO = isoMillis(*next.EndISO)
 	}
 	c = Contract{
-		State:         isoMillis(next.StartISO),
-		ShiftDate:     next.Date,
-		Day:           dayName(next.Date),
-		StartLocal:    next.StartLoc,
-		EndLocal:      next.EndLoc,
-		Location:      next.Location,
-		DurationHours: next.Hours,
-		StartsInHours: round1(next.StartISO.Sub(now).Hours()),
-		EndISO:        endISO,
-		ThisWeekCount: weekCount,
-		ThisWeekHours: round2(weekHours),
-		Upcoming:      string(up),
+		State:              isoMillis(next.StartISO),
+		ShiftDate:          next.Date,
+		Day:                dayName(next.Date),
+		StartLocal:         next.StartLoc,
+		EndLocal:           next.EndLoc,
+		Location:           next.Location,
+		DurationHours:      next.Hours,
+		StartsInHours:      round1(next.StartISO.Sub(now).Hours()),
+		EndISO:             endISO,
+		ThisWeekCount:      weekCount,
+		ThisWeekHours:      round2(weekHours),
+		Upcoming:           string(up),
+		WakeTimeISO:        isoMillis(next.StartISO.Add(-60 * time.Minute)),
+		TodayMode:          todayMode,
+		EarlyStartTomorrow: earlyTomorrow,
 	}
 	return c
 }

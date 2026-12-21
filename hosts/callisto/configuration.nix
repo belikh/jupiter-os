@@ -243,6 +243,10 @@
           "readwrite jupiter/schedule/shift/#"
           "readwrite homeassistant/sensor/jupiter_next_shift_roster/#"
           "readwrite homeassistant/sensor/jupiter_next_shift/#"
+          "readwrite homeassistant/sensor/jupiter_next_shift_wake_time/#"
+          "readwrite homeassistant/sensor/jupiter_roster_today_mode/#"
+          "readwrite homeassistant/sensor/jupiter_shift_change_log/#"
+          "readwrite homeassistant/binary_sensor/jupiter_roster_early_start_tomorrow/#"
         ];
       };
     };
@@ -251,11 +255,14 @@
   sops.secrets.mqtt_roster_password = { };
 
   # ---- Kronos roster sole-writer (modules/services/roster-writer.nix) ----
-  # Dual-run phase: writes Postgres custody + publishes the MQTT contract to
-  # sensor.next_shift_roster while the n8n writer keeps the live ghost. The
-  # atomic flip republishes discovery as `next_shift` (objectId option).
+  # Atomic flip (2026-12-21, after 15/15 consecutive days of roster_match=yes):
+  # publishes canonical sensor.next_shift (plus next_shift_wake_time,
+  # roster_today_mode, roster_early_start_tomorrow, shift_change_log) via
+  # retained MQTT discovery with default_entity_id and clears the dual-run
+  # jupiter_next_shift_roster discovery topic.
   jupiter.services.rosterWriter = {
     enable = true;
+    objectId = "next_shift";
   };
 
   # ---- Local model server (jupiter.services.llm) — DISABLED 2026-08-15 ----

@@ -51,12 +51,10 @@ next 5 shifts: date/day/start/end/location).
 
 ## MQTT (retained)
 - `jupiter/schedule/shift/state` — next start ISO.
-- `jupiter/schedule/shift/attributes` — the attribute object above (minus
-  friendly_name/device_class/icon duplication? no — full object; HA merges).
-- Discovery: `homeassistant/sensor/jupiter_<slug>/config` with
-  `state_topic`, `json_attributes_topic`, `device_class` timestamp, icon,
-  and a Jupiter Platform device block.
-- **Dual-run entity id**: `object_id` defaults to `next_shift_roster`
-  (the ghost `sensor.next_shift` stays n8n-owned during dual-run). At the
-  atomic flip: stop the n8n writer, republish discovery with
-  `object_id=next_shift` so the registry takes the canonical id.
+- `jupiter/schedule/shift/attributes` — the attribute object above (plus `wake_time_iso`, `today_mode`, `early_start_tomorrow`, writer stamps).
+- `jupiter/schedule/shift/wake_time` — `next_shift` start minus 60 min (ISO ms UTC, `device_class: timestamp`).
+- `jupiter/schedule/shift/today_mode` — Brisbane local day category (`shift`, `paid_leave`, `unpaid_leave`, `other`, or `off`).
+- `jupiter/schedule/shift/early_start_tomorrow` — `ON`/`OFF` when tomorrow (Brisbane) has a `shift` starting before `06:00`.
+- `jupiter/schedule/shift/change_log/{state,attributes}` — count of `public.shift_change_log` rows in the last 7 days + latest 10 rows.
+- Discovery: uses `default_entity_id` (HA 2025.10+ replacement for deprecated `object_id`) under `homeassistant/{sensor,binary_sensor}/jupiter_<slug>/config` with a Jupiter Platform device block.
+- **Atomic flip completed (2026-12-21, after 15/15 consecutive days of `roster_match=yes` in `/root/shadow-receipts.log`):** `hosts/callisto/configuration.nix` sets `jupiter.services.rosterWriter.objectId = "next_shift"` so retained MQTT owns canonical `sensor.next_shift` (and clears the old `jupiter_next_shift_roster/config` retained discovery topic).
