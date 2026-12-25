@@ -50,6 +50,10 @@
     # G-B-proven archive (operator run-cards drive the S/P/F ladder);
     # this module only stands up the hypervisor layer.
     ../../modules/services/haos-guest-host.nix
+    # Off-grid rural land discovery, GIS/hydro/solar/comms analysis & scoring
+    # web app (landsearch.jupiter.au) + weekly pipeline timer. Python 3.14 +
+    # pre-built static React/Vite SPA (docs/stack-guide.md exception 2026-12-25).
+    ../../modules/services/landsearch.nix
   ];
 
   networking.hostName = "callisto";
@@ -668,6 +672,13 @@
   # Disabled 2026-11-10. The suno schema, role and data in Postgres stay.
   jupiter.services.sunoTop.enable = false;
 
+  # ---- Off-grid rural land finder (landsearch.jupiter.au) -------------------
+  # Python 3.14 FastAPI/uvicorn + pre-built static React/Vite SPA served behind
+  # Cloudflare Access on `jupiter-callisto` (loopback 127.0.0.1:8090). Fleet
+  # PostgreSQL `jupiter` DB, schema `landsearch`; bulk data on
+  # `/mnt/europa/landsearch`. Secret: `landsearch_env` in secrets/secrets.yaml.
+  jupiter.services.landsearch.enable = true;
+
   # ---- HAOS guest host (Jupiter Quarters overhaul G-E, spec §7.2) -----------
   # Libvirt + KVM + OVMF substrate for the green-world HAOS guest. Guest
   # lifecycle is operator-driven (S/P/F run-cards); the host layer is this
@@ -705,6 +716,14 @@
         hostname = "webfs-2026.jupiter.au";
         host = "127.0.0.1";
         port = 8734;
+      }
+      {
+        # landsearch: off-grid rural land discovery & scoring UI + API
+        # (modules/services/landsearch.nix). Loopback only, gated by
+        # Cloudflare Access policy `me`.
+        hostname = "landsearch.jupiter.au";
+        host = "127.0.0.1";
+        port = 8090;
       }
     ];
   };

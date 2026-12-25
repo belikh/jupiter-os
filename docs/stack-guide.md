@@ -75,6 +75,15 @@ Banned outright:
     licence to vend another JS service without its own entry here.
 - **New languages** (Python, Rust, Lua-as-logic, …) require this document changing
   first — same rule as the style guide's change process.
+  - **Exception — `landsearch` (2026-12-25, owner decision).** The off-grid rural
+    land discovery, GIS/hydrology/solar/comms analysis, and scoring service
+    (`modules/services/landsearch.nix`) runs on `callisto` as a Python 3.14
+    FastAPI/uvicorn backend (declarative `pkgs.python3.withPackages`) serving a
+    pre-built static React 19 + Vite SPA built against `@belikh/jupiter-*`
+    (no Node/npm on `callisto`, no `node_modules` in the flake). Production
+    state lives in fleet PostgreSQL 18 (`jupiter` DB, `landsearch` schema);
+    bulk caches and manual drops live under `/mnt/europa/landsearch`. SQLite is
+    used only for local developer tests, never in production on `callisto`.
 
 ## 4. Web rules
 
