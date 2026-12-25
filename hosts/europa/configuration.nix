@@ -31,6 +31,7 @@
     ../../modules/common.nix
     ../../modules/storage/zfs-nas.nix
     ../../modules/storage/sanoid.nix
+    ../../modules/storage/jupiter-things-backup.nix
     ../../modules/storage/zfs-tuning.nix
     ../../modules/storage/nas-nfs.nix
     ../../modules/network/nas-bond.nix
@@ -225,6 +226,14 @@
 
   # SMART monitoring on all attached disks (OS SSD + WD 18TB drives).
   jupiter.storage.smartMonitoring.enable = true;
+
+  # Jupiter Things nightly D1 + R2 backup to tank/backups/things (disabled until
+  # sops-nix env file with Cloudflare D1 Export token, R2 S3 keys, and
+  # THINGS_BACKUP_* Access Service Token is provisioned).
+  services.jupiterThingsBackup = {
+    enable = false;
+    environmentFile = "/run/secrets/jupiter-things-backup.env";
+  };
 
   # Console screensaver — Matrix rain on tty1 Login stays on tty2 (Ctrl+Alt+F2).
   jupiter.consoleScreensaver.enable = true;
