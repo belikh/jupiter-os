@@ -273,7 +273,7 @@ in
         ${pkgs.util-linux}/bin/runuser -u postgres -- ${config.services.postgresql.package}/bin/psql \
           -d ${cfg.databaseName} -v ON_ERROR_STOP=1 -f - <<SQL
         ALTER ROLE ${cfg.databaseRole} PASSWORD '$pw';
-        GRANT CONNECT ON DATABASE ${cfg.databaseName} TO ${cfg.databaseRole};
+        GRANT CONNECT, CREATE ON DATABASE ${cfg.databaseName} TO ${cfg.databaseRole};
         CREATE SCHEMA IF NOT EXISTS ${cfg.databaseSchema} AUTHORIZATION ${cfg.databaseRole};
         GRANT USAGE, CREATE ON SCHEMA ${cfg.databaseSchema} TO ${cfg.databaseRole};
         ALTER ROLE ${cfg.databaseRole} IN DATABASE ${cfg.databaseName} SET search_path TO ${cfg.databaseSchema}, public;
