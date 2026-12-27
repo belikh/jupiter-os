@@ -254,7 +254,9 @@ func (s *gardenServer) callHaMcpTool(toolName string, args map[string]any) (map[
 		return nil, errors.New(txt)
 	}
 	var out map[string]any
-	if err := json.Unmarshal([]byte(txt), &out); err != nil {
+	dec := json.NewDecoder(strings.NewReader(txt))
+	dec.UseNumber()
+	if err := dec.Decode(&out); err != nil {
 		return map[string]any{"raw": txt}, nil
 	}
 	return out, nil
