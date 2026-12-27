@@ -659,14 +659,24 @@ func (s *gardenServer) routes() http.Handler {
 			return
 		}
 		clean := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
-		candidate := filepath.Join(s.cfg.DistDir, clean)
-		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
-			if strings.HasPrefix(r.URL.Path, "/assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		if clean != "." && clean != "index.html" {
+			candidate := filepath.Join(s.cfg.DistDir, clean)
+			if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+				if strings.HasPrefix(r.URL.Path, "/assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				fileServer.ServeHTTP(w, r)
+				return
 			}
-			fileServer.ServeHTTP(w, r)
-			return
+			if strings.HasPrefix(r.URL.Path, "/assets/") {
+				w.Header().Set("Cache-Control", "no-store")
+				http.NotFound(w, r)
+				return
+			}
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, filepath.Join(s.cfg.DistDir, "index.html"))
 	})
 	return mux

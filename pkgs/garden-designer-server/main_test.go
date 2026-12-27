@@ -78,7 +78,7 @@ func TestPlanLifecycleAndDomainAllowlist(t *testing.T) {
 		t.Fatalf("expected 400 on disallowed domain, got %d", r4.StatusCode)
 	}
 
-	// 5. SPA fallback serves index.html
+	// 5. SPA fallback serves index.html with Cache-Control: no-store, while missing /assets/ 404s
 	r5, err := http.Get(ts.URL + "/luba")
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +86,17 @@ func TestPlanLifecycleAndDomainAllowlist(t *testing.T) {
 	defer r5.Body.Close()
 	if r5.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 on SPA fallback, got %d", r5.StatusCode)
+	}
+	if cc := r5.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("expected Cache-Control: no-store on SPA HTML, got %q", cc)
+	}
+	r6, err := http.Get(ts.URL + "/assets/missing.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r6.Body.Close()
+	if r6.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 on missing /assets/ chunk, got %d", r6.StatusCode)
 	}
 }
 
