@@ -84,6 +84,15 @@ Banned outright:
     state lives in fleet PostgreSQL 18 (`jupiter` DB, `landsearch` schema);
     bulk caches and manual drops live under `/mnt/europa/landsearch`. SQLite is
     used only for local developer tests, never in production on `callisto`.
+  - **Exception — `garden-designer` frontend bundle (2026-12-27, owner decision).**
+    The Cedar Vale irrigation & Mammotion Luba 3 work-area CAD designer
+    (`garden.jupiter.au`, `modules/services/garden-designer.nix`) runs on
+    `callisto` (`127.0.0.1:8095`) as a pure-stdlib Go 1.26 daemon
+    (`pkgs/garden-designer-server`, `vendorHash = null`) serving a pre-built
+    static `@belikh/jupiter-*` client bundle and plan artifacts stored under
+    `/mnt/europa/garden-designer` (no Node/npm on `callisto`, no `node_modules`
+    in the flake) while proxying live Mammotion telemetry and actions to Home
+    Assistant MCP (`10.1.1.72:9583`) via the sops-managed `ha_mcp_token`.
 
 ## 4. Web rules
 

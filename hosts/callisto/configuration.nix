@@ -54,6 +54,9 @@
     # web app (landsearch.jupiter.au) + weekly pipeline timer. Python 3.14 +
     # pre-built static React/Vite SPA (docs/stack-guide.md exception 2026-12-25).
     ../../modules/services/landsearch.nix
+    # Cedar Vale irrigation & Mammotion Luba 3 work-area CAD designer
+    # (garden.jupiter.au) on 127.0.0.1:8095 (docs/stack-guide.md 2026-12-27).
+    ../../modules/services/garden-designer.nix
   ];
 
   networking.hostName = "callisto";
@@ -679,6 +682,12 @@
   # `/mnt/europa/landsearch`. Secret: `landsearch_env` in secrets/secrets.yaml.
   jupiter.services.landsearch.enable = true;
 
+  # ---- Cedar Vale irrigation & Mammotion Luba 3 CAD (garden.jupiter.au) -----
+  # Pure-stdlib Go daemon serving pre-built @belikh/jupiter-* static assets and
+  # plan files under `/mnt/europa/garden-designer` on 127.0.0.1:8095, talking
+  # to Home Assistant MCP (`10.1.1.72:9583`) via sops `ha_mcp_token`.
+  jupiter.services.gardenDesigner.enable = true;
+
   # ---- HAOS guest host (Jupiter Quarters overhaul G-E, spec §7.2) -----------
   # Libvirt + KVM + OVMF substrate for the green-world HAOS guest. Guest
   # lifecycle is operator-driven (S/P/F run-cards); the host layer is this
@@ -724,6 +733,13 @@
         hostname = "landsearch.jupiter.au";
         host = "127.0.0.1";
         port = 8090;
+      }
+      {
+        # garden-designer: Cedar Vale irrigation & Mammotion Luba 3 CAD UI + API
+        # (modules/services/garden-designer.nix). Loopback only on 127.0.0.1:8095.
+        hostname = "garden.jupiter.au";
+        host = "127.0.0.1";
+        port = 8095;
       }
     ];
   };
