@@ -341,6 +341,27 @@ func parseOptFloat(s string) *float64 {
 	return &v
 }
 
+func asFloat64(raw any) (float64, bool) {
+	switch v := raw.(type) {
+	case float64:
+		return v, !math.IsNaN(v) && !math.IsInf(v, 0)
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	case string:
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	default:
+		return 0, false
+	}
+}
+
 func (s *gardenServer) handlePlanMeta(w http.ResponseWriter, _ *http.Request) {
 	exists, mtime := mtimeMs(s.planJSON)
 	hasSnap, snapMtime := mtimeMs(s.planPNG)
@@ -491,6 +512,8 @@ func (s *gardenServer) handleMammotionStatus(w http.ResponseWriter, _ *http.Requ
 			hashStr := ""
 			if hv, ok := st.Attributes["hash"]; ok && hv != nil {
 				switch t := hv.(type) {
+				case json.Number:
+					hashStr = t.String()
 				case float64:
 					hashStr = strconv.FormatInt(int64(t), 10)
 				default:
@@ -512,11 +535,11 @@ func (s *gardenServer) handleMammotionStatus(w http.ResponseWriter, _ *http.Requ
 
 	var roverGps any
 	if dt, ok := states["device_tracker.parents_luba"]; ok {
-		lat, okLat := dt.Attributes["latitude"].(float64)
-		lon, okLon := dt.Attributes["longitude"].(float64)
+		lat, okLat := asFloat64(dt.Attributes["latitude"])
+		lon, okLon := asFloat64(dt.Attributes["longitude"])
 		if okLat && okLon {
-			dir, _ := dt.Attributes["direction"].(float64)
-			acc, okAcc := dt.Attributes["gps_accuracy"].(float64)
+			dir, _ := asFloat64(dt.Attributes["direction"])
+			acc, okAcc := asFloat64(dt.Attributes["gps_accuracy"])
 			if !okAcc {
 				acc = 0.05
 			}

@@ -88,3 +88,66 @@ func TestPlanLifecycleAndDomainAllowlist(t *testing.T) {
 		t.Fatalf("expected 200 on SPA fallback, got %d", r5.StatusCode)
 	}
 }
+
+func TestMammotionStatusPreservesInt64HashAndRoverGps(t *testing.T) {
+	mockMcp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var inner string
+		if req.Params.Name == "ha_get_state" {
+			inner = `{"data":{"states":{"lawn_mower.parents_luba":{"state":"docked","attributes":{}},"device_tracker.parents_luba":{"state":"home","attributes":{"latitude":-27.84812,"longitude":152.99123,"direction":135.5,"gps_accuracy":0.02}},"switch.parents_luba_area_1":{"state":"on","attributes":{"friendly_name":"Front Yard","hash":2503609493246582721}}}}}`
+		} else {
+			inner = `{"success":true,"service_response":{"tasks":[],"backups":[]}}`
+		}
+		resp := map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"result": map[string]any{
+				"content": []map[string]any{{"text": inner}},
+			},
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer mockMcp.Close()
+
+	srv := newGardenServer(serverConfig{
+		DistDir:        t.TempDir(),
+		PlanDir:        t.TempDir(),
+		HaMcpDirectURL: mockMcp.URL,
+	})
+	ts := httptest.NewServer(srv.routes())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/mammotion/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	var body struct {
+		Connected    bool `json:"connected"`
+		AreaSwitches []struct {
+			Hash string `json:"hash"`
+		} `json:"areaSwitches"`
+		RoverGps *struct {
+			Lat float64 `json:"lat"`
+			Lon float64 `json:"lon"`
+		} `json:"roverGps"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if !body.Connected || len(body.AreaSwitches) != 1 {
+		t.Fatalf("unexpected status payload: %+v", body)
+	}
+	if body.AreaSwitches[0].Hash != "2503609493246582721" {
+		t.Fatalf("int64 hash precision lost: got %q", body.AreaSwitches[0].Hash)
+	}
+	if body.RoverGps == nil || body.RoverGps.Lat != -27.84812 {
+		t.Fatalf("roverGps missing or wrong: %+v", body.RoverGps)
+	}
+}
